@@ -1,19 +1,94 @@
 # ShaadiOS
 
-A winter wedding seating planner for [Winter Hacks 2026](https://www.wemakedevs.org/aws/winter).
+**Repair a seating plan after a late RSVP.** Built for [Winter Hacks 2026](https://www.wemakedevs.org/aws/winter).
 
-Dinner is about to start. A family of eight has just confirmed, and one guest
-needs wheelchair access. The only suitable table is near the heaters, where
-Dadi and her companion are already seated. Who can change tables so everyone
-can sit together?
+Dinner is about to start. A family of eight has just confirmed, and one of them
+needs both warmth and a wheelchair place. The only suitable table is near the
+heaters, where Dadi is already seated and promised her place. ShaadiOS finds the
+smallest set of moves that seats everyone, shows each move before anyone is
+redirected, and lets the organiser approve it. The organiser makes the final decision.
 
-ShaadiOS aims to help the organiser answer that question without disturbing
-guests who have settled in.
+All guest data in this repository is fictional.
 
-## First milestone
+## What works
 
-- Load a sample wedding with 400 places and mark warm tables, wheelchair spaces and guests who need to stay put.
-- Add a late RSVP and find a seating plan that changes as few existing assignments as possible.
-- Show the proposed moves on a venue map for the organiser to approve. If the requirements conflict, explain what prevents a solution.
+| Step | Behaviour |
+|---|---|
+| Load | 40 tables × 10 places, 392 seated guests (386 locked), a late family of 8 pending. Searchable guest list, venue map and an equivalent table list. |
+| Confirm | The late family is confirmed as one party (revision 1 → 2, 8 waiting). |
+| Find a plan | CP-SAT minimises existing guests who move, then unmet optional warmth. Result: **6 moves, 386 unchanged**, proven fewest. Friends T02→T03, cousins T01→T02, family seated at T01. |
+| Check | An independent validator re-checks every guest before a proposal gets an ID, and again at approval. |
+| Stale save | If another organiser saves a change (e.g. locks the friends) the old proposal is rejected with HTTP 409 by a revision-conditional write. The new lock survives. |
+| Conflict | With the friends locked, no plan exists. The app says why ("T01 is the only table with room for … 12 people for 8 places") and offers a remedy it has already tested on a copy: "Can the cousins sit in pairs?" |
+| Consent | Splitting a group requires an explicit consent tick. Then: **4 moves, 388 unchanged**. |
+| Handoff | The usher view shows only approved destinations in a workable order. No drafts, rules or needs. |
 
-The project is in development. Use fictional guest details in all public examples and demos.
+## Run it locally
+
+Requirements: Python 3.12, Node 20+. Docker and AWS SAM CLI for the AWS path.
+
+```powershell
+pip install -r backend/requirements-dev.txt
+python scripts/seed.py --reset
+cd backend; python -m shaadios.devserver --port 3000
+```
+
+In a second terminal:
+
+```powershell
+cd web; npm install; npm run dev
+```
+
+Open http://localhost:5173. The usher view is at http://localhost:5173/#usher.
+Open a second tab to try two organisers at once. Re-run `python scripts/seed.py --reset` to start over.
+
+### Local AWS path (SAM CLI + DynamoDB Local)
+
+The same Lambda handler runs inside a Python Lambda container via SAM, storing state
+in DynamoDB Local on a private Docker network:
+
+```powershell
+./scripts/local-aws.ps1
+```
+
+Local mode refuses any non-local DynamoDB endpoint and uses dummy credentials.
+The dev server above builds the identical API Gateway event and is a fallback when
+Docker is unavailable. Nothing here is deployed to the cloud.
+
+## Tests
+
+```powershell
+python -m pytest -q
+cd web; npm test
+```
+
+The pytest suite covers the three worked outcomes from the brief, solver results
+against exhaustive search on tiny cases, tampered proposals (moved lock, broken
+separation, missing person, another event's proposal), stale writes, duplicate
+approval on retry, error codes and the local-endpoint guard.
+
+Performance: `python scripts/benchmark.py --trials 20`. Recorded results, including
+hardware and solver settings, are in [docs/evidence](docs/evidence/).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `backend/shaadios/` | Pydantic models, CP-SAT solver, independent validator, move ordering, explanations, service, Lambda handler, storage adapters, dev server |
+| `web/` | React + TypeScript + Vite client: venue map (SVG), accessible table list, guest and group editor, proposal review, usher handoff |
+| `infra/` | SAM template and Lambda container Dockerfile |
+| `scripts/` | Example generator, seed/reset, benchmark, local AWS launcher |
+| `examples/wedding-400.json` | The fictional 400-place wedding (data contract) |
+| `tests/` | pytest suites |
+| `docs/` | Technical notes and evidence |
+
+## Limitations
+
+- Local demonstration only: no authentication or per-event authorisation. A two-tab demo does not establish multi-user access control.
+- The reference case has few movable guests; the benchmark adds a crowded case but this is not a general performance claim.
+- Warmth and access come from the venue team; a coordinate on the drawing cannot verify an aisle or a route.
+- A valid final layout does not by itself guarantee a walking sequence; swaps with no free place are flagged for coordination.
+
+## AI tools
+
+Code in this repository was written with help from Claude (Claude Code). The app needs no AI service at runtime.

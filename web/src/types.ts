@@ -1,0 +1,113 @@
+export type Warmth = "warm" | "sheltered" | "draughty";
+
+export interface Table {
+  id: string;
+  capacity: number;
+  wheelchairSpaces: number;
+  warmth: Warmth;
+  x: number;
+  y: number;
+}
+
+export interface Guest {
+  id: string;
+  label: string;
+  groupId: string;
+  locked: boolean;
+  needsWarmth: boolean;
+  needsWheelchair: boolean;
+  prefersWarmth: boolean;
+  confirmed: boolean;
+  table: string | null;
+}
+
+export interface Counts {
+  confirmed: number;
+  assigned: number;
+  waiting: number;
+  locked: number;
+  pending: number;
+  places: number;
+}
+
+export interface EventView {
+  eventId: string;
+  name: string;
+  revision: number;
+  counts: Counts;
+  tables: Table[];
+  guests: Guest[];
+  separationCount: number;
+  waitingIds: string[];
+  lastApprovalId: string | null;
+  approvedRevision: number | null;
+  alreadyApplied?: boolean;
+}
+
+export interface Move {
+  order: number;
+  groupId: string;
+  title: string;
+  guestIds: string[];
+  labels: string[];
+  from: string | null;
+  to: string;
+  count: number;
+  firstAssignment: boolean;
+  reason: string;
+  coordinated: boolean;
+}
+
+export interface Remedy {
+  kind: "splitGroup";
+  groupId: string;
+  parts: string[][];
+  question: string;
+  outcome: string;
+  movesIfApplied: number;
+}
+
+export interface Reason {
+  kind: string;
+  message: string;
+}
+
+export type SolverStatus = "OPTIMAL" | "FEASIBLE" | "INFEASIBLE" | "UNKNOWN" | "MODEL_INVALID";
+
+export interface Proposal {
+  eventId: string;
+  baseRevision: number;
+  status: SolverStatus;
+  message: string;
+  seconds: number;
+  proposalId: string | null;
+  provenMinimum?: boolean;
+  moveCount?: number;
+  unmetPreferences?: number;
+  moves?: Move[];
+  changedTables?: string[];
+  counts?: {
+    confirmed: number;
+    previouslyAssigned: number;
+    moved: number;
+    unchanged: number;
+    firstAssignments: number;
+    assignedAfter: number;
+    waitingAfter: number;
+  };
+  assignments?: Record<string, string>;
+  explanation?: { reasons: Reason[]; remedies: Remedy[] };
+  diagnosticRef?: string;
+}
+
+export interface Handoff {
+  eventId: string;
+  approvedRevision: number | null;
+  instructions: { order: number; labels: string[]; from: string | null; to: string; coordinated: boolean }[];
+}
+
+export type Command =
+  | { type: "confirmGroup"; groupId: string }
+  | { type: "lockGroup"; groupId: string }
+  | { type: "unlockGroup"; groupId: string }
+  | { type: "splitGroup"; groupId: string; parts: string[][]; consentConfirmed: boolean };

@@ -1,0 +1,682 @@
+{
+  "hardware": {
+    "machine": "AMD64",
+    "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+    "cpus": 16,
+    "python": "3.12.10",
+    "ortools": "9.15.6755",
+    "os": "Windows-11-10.0.26300-SP0"
+  },
+  "settings": {
+    "timeLimitSeconds": 5.0,
+    "workers": 4,
+    "seed": 7
+  },
+  "scenarios": [
+    {
+      "name": "zero-change (original 392)",
+      "movableGuests": 6,
+      "trials": 20,
+      "medianSeconds": 0.03125,
+      "p95Seconds": 0.0317,
+      "timeouts": 0,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "runs": [
+        {
+          "seconds": 0.0319,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0313,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0313,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0316,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0304,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0311,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0314,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0312,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0304,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0315,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0316,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0317,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0314,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0308,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0311,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0306,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.031,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0314,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0308,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        },
+        {
+          "seconds": 0.0307,
+          "status": "OPTIMAL",
+          "moves": 0,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "late family, 6 moves",
+      "movableGuests": 14,
+      "trials": 20,
+      "medianSeconds": 0.030699999999999998,
+      "p95Seconds": 0.0315,
+      "timeouts": 0,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "runs": [
+        {
+          "seconds": 0.0319,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0309,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0306,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.03,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.031,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.031,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0299,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0314,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0304,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0304,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0311,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0305,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0315,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0311,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.031,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0306,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.03,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0298,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0304,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.0308,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "cousins in pairs, 4 moves",
+      "movableGuests": 14,
+      "trials": 20,
+      "medianSeconds": 0.0306,
+      "p95Seconds": 0.0311,
+      "timeouts": 0,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "runs": [
+        {
+          "seconds": 0.0307,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.032,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0305,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0307,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0305,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0295,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0306,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0308,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0306,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0303,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0306,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0309,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0308,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0305,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0295,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.031,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.03,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.031,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0311,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        },
+        {
+          "seconds": 0.0305,
+          "status": "OPTIMAL",
+          "moves": 4,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "friends locked, impossible",
+      "movableGuests": 12,
+      "trials": 20,
+      "medianSeconds": 0.0011,
+      "p95Seconds": 0.0018,
+      "timeouts": 0,
+      "statuses": [
+        "INFEASIBLE"
+      ],
+      "runs": [
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0012,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.001,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.001,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.001,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0011,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.001,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0015,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0017,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0019,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0018,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0018,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        },
+        {
+          "seconds": 0.0014,
+          "status": "INFEASIBLE",
+          "moves": null,
+          "valid": null
+        }
+      ]
+    },
+    {
+      "name": "crowded, few locks (~390 movable)",
+      "movableGuests": 394,
+      "trials": 20,
+      "medianSeconds": 1.5159,
+      "p95Seconds": 1.9357,
+      "timeouts": 0,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "runs": [
+        {
+          "seconds": 1.3724,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.5523,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.5285,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.7774,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.4306,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.524,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.8514,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.7554,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.6563,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.4907,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.3851,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.3834,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.3736,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.4013,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.5078,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.9804,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.9357,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.4592,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.4255,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.563,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    }
+  ]
+}
