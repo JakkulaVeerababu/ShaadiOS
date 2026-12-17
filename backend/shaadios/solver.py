@@ -114,56 +114,93 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
         return SolveResult("INFEASIBLE", seconds=time.perf_counter() - started,
                            note="Locked guests already exceed a table's places.")
 
-    model = cp_model.CpModel()
-    x: dict[tuple[str, str], cp_model.IntVar] = {}
     movable = [g for g in groups.values() if g.id not in fixed]
+    options_for: dict[str, list[str]] = {}
     for g in movable:
         options = [t for t in eligible_tables(state, g) if free[t] >= len(g.members)
                    and wc_free[t] >= g.wheelchair]
         if not options:
             return SolveResult("INFEASIBLE", seconds=time.perf_counter() - started,
                                note=f"Group {g.id} has no eligible table.")
-        for t in options:
-            x[g.id, t] = model.NewBoolVar(f"x[{g.id},{t}]")
-        model.AddExactlyOne(x[g.id, t] for t in options)
+        options_for[g.id] = options
 
-    by_table: dict[str, list[tuple[GroupInfo, cp_model.IntVar]]] = defaultdict(list)
-    for (gid, t), var in x.items():
-        by_table[t].append((groups[gid], var))
-    for t, items in by_table.items():
-        model.Add(sum(len(g.members) * v for g, v in items) <= free[t])
-        if any(g.wheelchair for g, _ in items):
-            model.Add(sum(g.wheelchair * v for g, v in items) <= wc_free[t])
-
-    # Separation rules between groups.
     guests = state.guest_map()
     confirmed = state.confirmed_set()
     for pair in state.separatePairs:
-        if len(pair) != 2 or not all(p in confirmed for p in pair):
-            continue
-        ga, gb = guests[pair[0]].groupId, guests[pair[1]].groupId
-        if ga == gb:
-            return SolveResult("MODEL_INVALID", note=f"Separation inside group {ga}.")
-        fa, fb = fixed.get(ga), fixed.get(gb)
-        if fa and fb:
-            if fa == fb:
+        if len(pair) == 2 and all(p in confirmed for p in pair):
+            ga, gb = guests[pair[0]].groupId, guests[pair[1]].groupId
+            if ga == gb:
+                return SolveResult("MODEL_INVALID", note=f"Separation inside group {ga}.")
+            fa, fb = fixed.get(ga), fixed.get(gb)
+            if fa and fb and fa == fb:
                 return SolveResult("INFEASIBLE", seconds=time.perf_counter() - started,
                                    note=f"Locked groups {ga} and {gb} must sit apart but share {fa}.")
-            continue
-        if fa or fb:
-            table, other = (fa, gb) if fa else (fb, ga)
-            if (other, table) in x:
-                model.Add(x[other, table] == 0)
-            continue
-        for t in tables:
-            if (ga, t) in x and (gb, t) in x:
-                model.Add(x[ga, t] + x[gb, t] <= 1)
 
-    moves_expr = sum(move_cost(state, groups[gid], t) * v for (gid, t), v in x.items())
-    model.Minimize(moves_expr)
+    def build(allowed: dict[str, list[str]]):
+        """The CP-SAT model over the given table options for each movable group."""
+        model = cp_model.CpModel()
+        x: dict[tuple[str, str], cp_model.IntVar] = {}
+        for g in movable:
+            for t in allowed[g.id]:
+                x[g.id, t] = model.NewBoolVar(f"x[{g.id},{t}]")
+            model.AddExactlyOne(x[g.id, t] for t in allowed[g.id])
+        by_table: dict[str, list[tuple[GroupInfo, cp_model.IntVar]]] = defaultdict(list)
+        for (gid, t), var in x.items():
+            by_table[t].append((groups[gid], var))
+        for t, items in by_table.items():
+            model.Add(sum(len(g.members) * v for g, v in items) <= free[t])
+            if any(g.wheelchair for g, _ in items):
+                model.Add(sum(g.wheelchair * v for g, v in items) <= wc_free[t])
+        # Separation rules between groups.
+        for pair in state.separatePairs:
+            if len(pair) != 2 or not all(p in confirmed for p in pair):
+                continue
+            ga, gb = guests[pair[0]].groupId, guests[pair[1]].groupId
+            fa, fb = fixed.get(ga), fixed.get(gb)
+            if fa and fb:
+                continue
+            if fa or fb:
+                table, other = (fa, gb) if fa else (fb, ga)
+                if (other, table) in x:
+                    model.Add(x[other, table] == 0)
+                continue
+            for t in tables:
+                if (ga, t) in x and (gb, t) in x:
+                    model.Add(x[ga, t] + x[gb, t] <= 1)
+        expr = sum(move_cost(state, groups[gid], t) * v for (gid, t), v in x.items())
+        model.Minimize(expr)
+        return model, x, expr
+
+    model, x, moves_expr = build(options_for)
+
+    # Large weddings: find a first plan in a small neighbourhood (stay put, or use a table
+    # that already has a gap), then give it to the full search as a complete starting point.
+    # The final answer and any proof still come from the full model.
+    warm_start = None
+    chosen: dict[str, str] = {}
+    main_limit = time_limit
+    if len(x) > 2000:
+        gaps = {t.id for t in state.tables
+                if sum(1 for tid in state.assignments.values() if tid == t.id) < t.capacity}
+        small = {}
+        for g in movable:
+            current = state.assignments.get(g.members[0])
+            keep = [t for t in options_for[g.id] if t == current or t in gaps]
+            small[g.id] = keep or options_for[g.id]
+        m2, x2, _ = build(small)
+        s2 = cp_model.CpSolver()
+        s2.parameters.max_time_in_seconds = min(1.0, time_limit / 4)
+        s2.parameters.num_search_workers = workers
+        s2.parameters.random_seed = 7
+        if s2.Solve(m2) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            chosen.update({gid: t for (gid, t), v in x2.items() if s2.Value(v)})
+            for (gid, t), v in x.items():
+                model.AddHint(v, chosen.get(gid) == t)
+            warm_start = int(round(s2.ObjectiveValue()))
+        main_limit = max(0.5, time_limit - (time.perf_counter() - started))
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = time_limit
+    solver.parameters.max_time_in_seconds = main_limit
     solver.parameters.num_search_workers = workers
     solver.parameters.random_seed = 7
     code = solver.Solve(model)
@@ -180,7 +217,29 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
         "constraints": len(model.Proto().constraints),
         "lowerBound": int(round(solver.BestObjectiveBound())) if status in ("OPTIMAL", "FEASIBLE") else None,
         "workers": workers,
+        "warmStart": warm_start,
     }
+    use_warm = status == "UNKNOWN" and warm_start is not None or (
+        status == "FEASIBLE" and warm_start is not None and warm_start < solver.ObjectiveValue())
+    if use_warm:
+        # The full search ran out of time; the neighbourhood plan is still a valid plan for
+        # the full problem. It is reported as FEASIBLE, never as proven.
+        bound = solver.BestObjectiveBound()
+        stats["lowerBound"] = int(bound) if bound == bound and bound > 0 else None
+        stats["usedWarmStart"] = True
+        out = {}
+        for gid, t in fixed.items():
+            for m in groups[gid].members:
+                out[m] = t
+        for gid, t in chosen.items():
+            for m in groups[gid].members:
+                out[m] = t
+        res = SolveResult("FEASIBLE", out, moves=warm_start, stats=stats)
+        res.unmet_preferences = sum(1 for g in groups.values() for m in g.members
+                                    if guests[m].prefersWarmth and not guests[m].needsWarmth
+                                    and tables[out[m]].warmth != "warm")
+        res.seconds = time.perf_counter() - started
+        return res
     if status not in ("OPTIMAL", "FEASIBLE"):
         return SolveResult(status, seconds=time.perf_counter() - started, stats=stats)
 

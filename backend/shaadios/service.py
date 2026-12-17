@@ -135,6 +135,8 @@ def view(state: EventState) -> dict:
 def storage_label() -> str:
     import os
     kind = os.environ.get("SHAADIOS_STORE", "file")
+    if kind == "dynamodb" and os.environ.get("SHAADIOS_LOCAL", "1") == "0":
+        return "Amazon DynamoDB on AWS Lambda"
     return {"dynamodb": "DynamoDB Local via AWS SAM", "memory": "in-memory test store"}.get(kind, "local JSON file")
 
 

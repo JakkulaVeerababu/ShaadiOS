@@ -14,8 +14,6 @@ Globals:
         SHAADIOS_TABLE: shaadios-local
         SHAADIOS_DDB_ENDPOINT: http://dynamodb-local:8000
         SHAADIOS_CORS_ORIGIN: http://localhost:5173
-        AWS_ACCESS_KEY_ID: local
-        AWS_SECRET_ACCESS_KEY: local
 
 Resources:
   ShaadiApi:

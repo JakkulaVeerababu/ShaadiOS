@@ -1,0 +1,75 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  ShaadiOS optional cloud stack: one Lambda container, API Gateway and an on-demand
+  DynamoDB table. Fictional demo data only: there is no sign-in, so never load real
+  guests. Remove everything afterwards with `sam delete`.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Description: The one browser origin allowed to call the API, e.g. https://main.d1234.amplifyapp.com
+  StageName:
+    Type: String
+    Default: demo
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 1024
+    Architectures: [x86_64]
+
+Resources:
+  ShaadiTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+
+  ShaadiHttp:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref StageName
+      MethodSettings:
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 5      # a demo, not a service: keep any surprise bill tiny
+          ThrottlingBurstLimit: 10
+
+  ShaadiApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Environment:
+        Variables:
+          SHAADIOS_STORE: dynamodb
+          SHAADIOS_LOCAL: "0"
+          SHAADIOS_TABLE: !Ref ShaadiTable
+          SHAADIOS_CORS_ORIGIN: !Ref AllowedOrigin
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ShaadiTable
+      Events:
+        GetEvent: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}", Method: GET } }
+        PatchEvent: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}", Method: PATCH } }
+        Proposals: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/proposals", Method: POST } }
+        Approvals: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/approvals", Method: POST } }
+        ImportCheck: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/imports/check", Method: POST } }
+        Handoff: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/handoff", Method: GET } }
+        Preflight: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{proxy+}", Method: OPTIONS } }
+    Metadata:
+      Dockerfile: infra/Dockerfile
+      DockerContext: ..
+      DockerTag: shaadios-api
+
+Outputs:
+  ApiUrl:
+    Description: Set this as VITE_API_URL when building the web app.
+    Value: !Sub "https://${ShaadiHttp}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+  TableName:
+    Value: !Ref ShaadiTable

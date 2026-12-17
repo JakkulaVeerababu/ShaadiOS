@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, EVENT_ID } from "./api";
 import { Activity } from "./Activity";
+import { Landing } from "./Landing";
 import { ConfirmDialog } from "./Dialogs";
 import { Celebration, CountUp, Shortcuts } from "./Flourish";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
@@ -96,6 +97,15 @@ export default function App() {
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [split, setSplit] = useState<{ groupId: string; parts: string[][] } | null>(null);
   const [view, setView] = useState<"plan" | "usher">(location.hash === "#usher" ? "usher" : "plan");
+  const [welcome, setWelcome] = useState(() =>
+    location.hash === "#welcome" ||
+    (!location.hash && !new URLSearchParams(location.search).has("event") && !localStorage.getItem("shaadios-welcomed")));
+  const openFromLanding = (to: "plan" | "usher") => {
+    localStorage.setItem("shaadios-welcomed", "1");
+    setWelcome(false);
+    location.hash = to === "usher" ? "#usher" : "#plan";
+    window.scrollTo(0, 0);
+  };
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [onlyChanged, setOnlyChanged] = useState(true);
   const [announce, setAnnounce] = useState("");
@@ -180,7 +190,10 @@ export default function App() {
   }, [remote?.revision]);
 
   useEffect(() => {
-    const onHash = () => setView(location.hash === "#usher" ? "usher" : "plan");
+    const onHash = () => {
+      setView(location.hash === "#usher" ? "usher" : "plan");
+      setWelcome(location.hash === "#welcome");
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -375,6 +388,14 @@ export default function App() {
   const labels = useMemo(() => Object.fromEntries((ev?.guests ?? []).map((g) => [g.id, g.label])), [ev]);
   const hasPending = useMemo(() => !!ev && [...groupsOf(ev.guests).values()].some((gs) => gs.some((g) => !g.confirmed)), [ev]);
 
+  if (welcome) {
+    return (
+      <div className="app">
+        <Landing onOpen={openFromLanding} />
+      </div>
+    );
+  }
+
   if (!ev) {
     return (
       <main className="splash">
@@ -422,6 +443,7 @@ export default function App() {
           ))}
         </ol>
         <nav className="seg" aria-label="Views">
+          <a href="#welcome" className="seg-about">About</a>
           <a href="#plan" aria-current={view === "plan" ? "page" : undefined}>Planner</a>
           <a href="#usher" aria-current={view === "usher" ? "page" : undefined}>Usher</a>
         </nav>

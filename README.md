@@ -69,6 +69,8 @@ flowchart LR
 | Guest and rule editing | Edit a guest's needs (requires warmth, requires a wheelchair place, prefers warmth), add a walk-in to a party or as a new party, and add or remove a sit-apart rule. No reason is stored. A new need on a seated guest flags their table and goes through the same repair: explanation, tested release, plan, approval. |
 | Checked against the design document | `examples/reference/` holds the dataset and expected results written before any code. `tests/test_reference_dataset.py` reproduces all four scenarios, including the number of distinct best plans (1, 2, 0, 2), counted by brute force with the independent validator only. |
 | Chart from scratch | A test seats all 400 guests from an empty chart with every rule met, so the same engine also plans a first seating. |
+| Landing page | A first visit opens a one-screen introduction with the example drawn and animated; "About" brings it back. `#plan` or `?event=` in the address goes straight to the planner, which is how the recording should start. |
+| Larger weddings | Generated 500- and 1,000-place weddings are benchmarked. For large models a quick first plan (parties stay put or use tables that already have gaps) seeds the full search, so the app always has a checked plan to show within the time limit. |
 
 ## Run it locally
 
@@ -139,6 +141,10 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Screenshots
 
+| Landing page |
+|---|
+| ![](docs/screenshots/00-landing.png) |
+
 | Six-move proposal | Conflict with a tested remedy | Usher view |
 |---|---|---|
 | ![](docs/screenshots/03-six-moves.png) | ![](docs/screenshots/05-conflict.png) | ![](docs/screenshots/08-usher.png) |
@@ -160,7 +166,8 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 - The SAM + DynamoDB Local path was run end to end on 17 December 2026 (see `docs/evidence/sam-local-2026-12-17.md`). The automated Playwright tests use the same handler through the plain local server, not SAM.
 - No usability session has been run yet (template in `docs/usability-session.md`).
 - Local demonstration only: no authentication or per-event authorisation. A two-tab demo does not establish multi-user access control.
-- The reference case has few movable guests; the benchmark adds a crowded case but this is not a general performance claim.
+- The reference case has few movable guests. `scripts/scale_benchmark.py` adds generated 500- and 1,000-place weddings (`docs/evidence/scale-2026-12-17.json`): up to 500 places every case was proven fewest within 4.4 s (95th percentile). At 1,000 places with half or all parties movable, the app returns a checked 6-move plan in about 5.3 s but cannot always prove it is the fewest; it says so ("Fewer moves may be possible"). Fictional data on one laptop, not a general performance claim.
+- No cloud deployment. `infra/cloud-template.yaml` and `docs/cloud-deploy.md` are written and pass `sam validate --lint`, but have never been deployed.
 - Warmth and access come from the venue team; a coordinate on the drawing cannot verify an aisle or a route.
 - A valid final layout does not by itself guarantee a walking sequence; swaps with no free place are flagged for coordination.
 

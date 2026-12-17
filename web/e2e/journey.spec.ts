@@ -14,7 +14,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   const b = await (await browser.newContext()).newPage();
 
   // 1. Floor plan with 392 seated; Dadi's place is locked.
-  await a.goto("/");
+  await a.goto("/#plan");
   await expect(stat(a, "Seated")).toHaveText("392");
   await expect(stat(a, "Approved revision")).toHaveText("1");
   await snap(a, "01-overview");
@@ -42,7 +42,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await snap(a, "03-six-moves");
 
   // 4. A second organiser locks the friends (revision 3).
-  await b.goto("/");
+  await b.goto("/#plan");
   await expect(stat(b, "Approved revision")).toHaveText("2");
   await b.getByPlaceholder(/Search a guest/).fill("FRIENDS");
   await b.getByRole("button", { name: /Nikhil/ }).click();
@@ -99,7 +99,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
 
 test("keyboard only: skip link, find a plan, open a table, discard", async ({ page }) => {
   // Runs on the state the first test left (no reset route is exposed); it checks keyboard operability.
-  await page.goto("/");
+  await page.goto("/#plan");
   await expect(stat(page, "Seated")).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to planning" })).toBeFocused();

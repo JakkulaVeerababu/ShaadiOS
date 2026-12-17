@@ -24,21 +24,24 @@ independent rule checker before it can be approved.
 | Idea and impact | The late family of eight; the only warm table with a wheelchair place already holds Dadi. Usability feedback: **not yet collected** (see `docs/usability-session.md`). |
 | AWS implementation | Python Lambda handler, SAM template (`infra/template.yaml`), Lambda container with OR-Tools, DynamoDB conditional writes on `revision`. Ran end to end under `sam local start-api` with DynamoDB Local: 6-move plan, stale approval rejected with 409, conflict, consented split, 4-move approval, idempotent retry, usher handoff (`docs/evidence/sam-local-2026-12-17.md`). Nothing is deployed to the cloud. |
 | Design and usability | Floor plan with seat-level occupancy, text table list equivalent, keyboard-operable map, explicit consent step, usher view without private needs, in English, Hindi or Telugu, with per-move Done ticks. A live banner tells an organiser when someone else saved, and an activity list shows every revision. Screenshots in `docs/screenshots/`. |
-| Execution | 6 moves / 386 unchanged (proven optimal), 4 moves / 388 unchanged after a consented split, impossible case with a tested remedy, stale approval rejected with HTTP 409. Also cancellation (4 moves instead of 6), a heater failure with a tested release of a promise, and CSV import with row-level errors. Each proposal carries its own evidence: the CP-SAT lower bound and seven independent rule checks with counts. Guests and sit-apart rules can be edited, and a new need goes through the same repair. The design document's own dataset and four expected outcomes are reproduced exactly, including the count of distinct best plans. 46 pytest, 10 Vitest and 9 Playwright tests. Timing in `docs/evidence/`. |
+| Execution | 6 moves / 386 unchanged (proven optimal), 4 moves / 388 unchanged after a consented split, impossible case with a tested remedy, stale approval rejected with HTTP 409. Also cancellation (4 moves instead of 6), a heater failure with a tested release of a promise, and CSV import with row-level errors. Each proposal carries its own evidence: the CP-SAT lower bound and seven independent rule checks with counts. Guests and sit-apart rules can be edited, and a new need goes through the same repair. The design document's own dataset and four expected outcomes are reproduced exactly, including the count of distinct best plans. 47 pytest, 10 Vitest and 10 Playwright tests. Timing in `docs/evidence/`. |
 | Recorded demo | Follows the storyboard below; use only results the recording reproduces. |
 
 ### Timing (this laptop, 20 warmed trials each, 4 workers, 5 s limit)
 
 | Scenario | Movable guests | Median | p95 | Status |
 |---|---|---|---|---|
-| Zero change (original 392) | 6 | 0.031 s | 0.032 s | OPTIMAL |
-| Late family | 14 | 0.031 s | 0.031 s | OPTIMAL, 6 moves |
-| Cousins in pairs | 14 | 0.031 s | 0.031 s | OPTIMAL, 4 moves |
+| Zero change (original 392) | 6 | 0.017 s | 0.026 s | OPTIMAL |
+| Late family | 14 | 0.013 s | 0.029 s | OPTIMAL, 6 moves |
+| Cousins in pairs | 14 | 0.020 s | 0.032 s | OPTIMAL, 4 moves |
 | Friends locked | 12 | 0.001 s | 0.002 s | INFEASIBLE |
-| Crowded, few locks | 394 | 1.60 s | 2.14 s | OPTIMAL, 6 moves |
+| Crowded, few locks | 394 | 1.08 s | 1.17 s | OPTIMAL, 6 moves |
+| 500 places, nothing locked (generated) | 484 | 3.41 s | 4.35 s | OPTIMAL, 6 moves |
+| 1,000 places, half locked (generated) | 537 | 5.06 s | 5.21 s | FEASIBLE, 6 moves (not proven) |
+| 1,000 places, nothing locked (generated) | 984 | 5.28 s | 5.34 s | FEASIBLE, 6 moves (not proven) |
 
-Fresh-process cold start (import OR-Tools + load + solve), 5 runs: median 1.57 s,
-max 1.67 s. This is not a Lambda container cold start. Hardware and every run are
+Fresh-process cold start (import OR-Tools + load + solve), 5 runs: median 1.90 s,
+max 2.09 s. This is not a Lambda container cold start. Hardware and every run are
 in `docs/evidence/benchmark-2026-12-17.json`. The reference case has few movable
 guests, so these numbers are not a general performance claim.
 
