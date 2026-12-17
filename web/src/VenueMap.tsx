@@ -6,8 +6,9 @@ const CELL = 116;
 const PAD_X = 78;
 const PAD_Y = 34;
 const R = 27;
-const SEAT_R = 5.2;
-const SEAT_RING = R + 12;
+const SEAT_R = 4.6;
+const SEAT_RING = R + 11;
+const FLAME = "M0,-4.5 C2.8,-1.5 3.6,0.6 3.6,2 C3.6,4.2 1.9,5.4 0,5.4 C-1.9,5.4 -3.6,4.2 -3.6,2 C-3.6,0.4 -2.4,-0.6 -1.6,-1.6 C-1.4,0 -0.6,0.8 0.2,0.8 C0.2,-1 -0.6,-2.6 0,-4.5 Z";
 
 interface Props {
   tables: Table[];
@@ -57,7 +58,6 @@ export function VenueMap(p: Props) {
   const floor = { x: PAD_X - 8, y: PAD_Y - 16, w: cols * CELL + 16, h: rows * CELL + 22 };
   const stageW = Math.min(3 * CELL, floor.w - 40);
   const stage = { x: floor.x + (floor.w - stageW) / 2, y: floorBottom + 22, w: stageW, h: 40 };
-  const lights = Array.from({ length: Math.floor(floor.w / 22) }, (_, i) => floor.x + 11 + i * 22);
   const byId = new Map(tables.map((t) => [t.id, t]));
   const entrance = { cx: 30, cy: PAD_Y + CELL / 2 };
 
@@ -77,8 +77,8 @@ export function VenueMap(p: Props) {
     >
       <defs>
         <radialGradient id="halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#f5b54a" stopOpacity="0.42" />
-          <stop offset="60%" stopColor="#f5b54a" stopOpacity="0.12" />
+          <stop offset="0%" stopColor="#f5b54a" stopOpacity="0.26" />
+          <stop offset="60%" stopColor="#f5b54a" stopOpacity="0.08" />
           <stop offset="100%" stopColor="#f5b54a" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="tableWarm" x1="0" y1="0" x2="0" y2="1">
@@ -96,10 +96,6 @@ export function VenueMap(p: Props) {
         <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#5a4320" floodOpacity="0.16" />
         </filter>
-        <pattern id="floorTile" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="22" height="22" fill="none" />
-          <rect x="10" y="10" width="2" height="2" fill="#c9a96a" opacity="0.22" />
-        </pattern>
         <linearGradient id="floorWash" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#fffaf0" />
           <stop offset="100%" stopColor="#f7eedc" />
@@ -109,11 +105,6 @@ export function VenueMap(p: Props) {
           <stop offset="50%" stopColor="#d4961c" />
           <stop offset="100%" stopColor="#8c5a06" />
         </linearGradient>
-        <radialGradient id="bulb" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fff3c4" />
-          <stop offset="55%" stopColor="#f5c04a" />
-          <stop offset="100%" stopColor="#f5c04a" stopOpacity="0" />
-        </radialGradient>
         <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" className="arrow-head" />
         </marker>
@@ -121,11 +112,7 @@ export function VenueMap(p: Props) {
 
       <g aria-hidden="true" className="hall-decor">
         <rect x={floor.x} y={floor.y} width={floor.w} height={floor.h} rx={26} fill="url(#floorWash)" className="floor" />
-        <rect x={floor.x} y={floor.y} width={floor.w} height={floor.h} rx={26} fill="url(#floorTile)" />
-        <path d={`M${floor.x + 8},${floor.y + 2} ${lights.map((x, i) => `Q${x - 11},${floor.y + (i % 2 ? 9 : 12)} ${x},${floor.y + 4}`).join(" ")}`} className="light-string" />
-        {lights.map((x, i) => (
-          <circle key={`l${i}`} cx={x} cy={floor.y + 5} r={4.2} fill="url(#bulb)" className="bulb" style={{ animationDelay: `${(i % 7) * 0.45}s` }} />
-        ))}
+        <rect x={floor.x + 0.5} y={floor.y + 0.5} width={floor.w - 1} height={floor.h - 1} rx={25} className="floor-inner" />
         <rect x={stage.x} y={stage.y} width={stage.w} height={stage.h} rx={20} fill="url(#stageGrad)" className="stage" />
         <rect x={stage.x + 5} y={stage.y + 5} width={stage.w - 10} height={stage.h - 10} rx={15} className="stage-inner" />
         <text x={stage.x + stage.w / 2} y={stage.y + 25} textAnchor="middle" className="stage-label">STAGE · MANDAP</text>
@@ -137,15 +124,7 @@ export function VenueMap(p: Props) {
         <text x={entrance.cx} y={entrance.cy + 11} textAnchor="middle" className="entrance-glyph">↦</text>
         {tables.filter((t) => t.warmth === "warm").map((t) => {
           const { cx, cy } = centre(t);
-          return (
-            <g key={`h-${t.id}`}>
-              <circle cx={cx} cy={cy} r={58} fill="url(#halo)" className="halo" />
-              <g className="heater" transform={`translate(${cx - 50}, ${cy - 50})`}>
-                <rect x={-8} y={-8} width={16} height={16} rx={5} />
-                <path d="M0,-4.5 C2.8,-1.5 3.6,0.6 3.6,2 C3.6,4.2 1.9,5.4 0,5.4 C-1.9,5.4 -3.6,4.2 -3.6,2 C-3.6,0.4 -2.4,-0.6 -1.6,-1.6 C-1.4,0 -0.6,0.8 0.2,0.8 C0.2,-1 -0.6,-2.6 0,-4.5 Z" />
-              </g>
-            </g>
-          );
+          return <circle key={`h-${t.id}`} cx={cx} cy={cy} r={50} fill="url(#halo)" className="halo" />;
         })}
       </g>
 
@@ -157,6 +136,8 @@ export function VenueMap(p: Props) {
         const inn = arriving[t.id] ?? 0;
         const isChanged = changed.has(t.id);
         const isAlert = alerts.has(t.id);
+        const open = before < t.capacity;
+        const quiet = !open && !isChanged && !isAlert && selected !== t.id;
         const dim = !!(highlightOnlyChanged && proposed && !isChanged);
         const seats = seatsFor(t, proposed ? before - out : before, proposed ? inn : 0);
         const fill = t.warmth === "warm" ? "url(#tableWarm)" : t.warmth === "sheltered" ? "url(#tableSheltered)" : "url(#tableDraughty)";
@@ -171,7 +152,7 @@ export function VenueMap(p: Props) {
             tabIndex={0}
             aria-pressed={selected === t.id}
             aria-label={label}
-            className={`tbl ${t.warmth} ${isChanged ? "changed" : ""} ${isAlert ? "alert" : ""} ${t.capacity === 0 ? "closed" : ""} ${dim ? "dim" : ""} ${selected === t.id ? "sel" : ""}`}
+            className={`tbl ${t.warmth} ${isChanged ? "changed" : ""} ${isAlert ? "alert" : ""} ${t.capacity === 0 ? "closed" : ""} ${quiet ? "quiet" : "open"} ${dim ? "dim" : ""} ${selected === t.id ? "sel" : ""}`}
             onClick={() => onSelect(t.id)}
             onKeyDown={key(t.id)}
           >
@@ -191,10 +172,20 @@ export function VenueMap(p: Props) {
               );
             })}
             <circle cx={cx} cy={cy} r={R} fill={fill} className="tbl-shape" filter="url(#lift)" />
-            <text x={cx} y={cy - 3} textAnchor="middle" className="tbl-id">{t.id}</text>
-            <text x={cx} y={cy + 12} textAnchor="middle" className="tbl-occ">
-              {proposed && after !== before ? `${before}→${after}` : `${before}/${t.capacity}`}
-            </text>
+            {(() => {
+              const occ = proposed && after !== before ? `${before}→${after}`
+                : open ? `${t.capacity - before} free`
+                : isAlert ? `${before}/${t.capacity}` : "";
+              const warm = t.warmth === "warm";
+              const idY = occ ? cy + (warm ? 5 : -1) : cy + (warm ? 8 : 4.5);
+              return (
+                <>
+                  {warm && <path d={FLAME} transform={`translate(${cx}, ${idY - (occ ? 19 : 20)}) scale(0.82)`} className="tbl-flame" />}
+                  <text x={cx} y={idY} textAnchor="middle" className="tbl-id">{t.id}</text>
+                  {occ && <text x={cx} y={idY + 12} textAnchor="middle" className={`tbl-occ ${open && !proposed ? "free" : ""}`}>{occ}</text>}
+                </>
+              );
+            })()}
             {isAlert && !proposed && (
               <g className="alert-badge">
                 <circle cx={cx + R - 2} cy={cy - R + 2} r={9} />
