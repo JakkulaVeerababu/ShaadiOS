@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, ApiError } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, ApiError, EVENT_ID } from "./api";
 import { ConfirmDialog } from "./Dialogs";
+import { Celebration, CountUp, Shortcuts } from "./Flourish";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
 import { ImportCheck } from "./ImportCheck";
 import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
@@ -95,6 +96,21 @@ export default function App() {
   const narrow = useNarrow();
   const [mapOpen, setMapOpen] = useState(true);
   const [pending, setPending] = useState<Pending>(null);
+  const [celebrate, setCelebrate] = useState(0);
+  const [showKeys, setShowKeys] = useState(false);
+  const [done, setDone] = useState<Record<number, boolean>>({});
+  const doneKey = handoff ? `shaadios-usher-${EVENT_ID}-${handoff.approvedRevision}` : null;
+  useEffect(() => {
+    if (!doneKey) return;
+    try { setDone(JSON.parse(localStorage.getItem(doneKey) ?? "{}")); } catch { setDone({}); }
+  }, [doneKey]);
+  const toggleDone = (order: number) => {
+    setDone((d) => {
+      const next = { ...d, [order]: !d[order] };
+      if (doneKey) localStorage.setItem(doneKey, JSON.stringify(next));
+      return next;
+    });
+  };
 
   const say = (n: Notice) => {
     setNotice(n);
@@ -266,6 +282,7 @@ export default function App() {
       const next = await api.approve(ev.revision, proposal.proposalId);
       setEv(next);
       setProposal(null);
+      if (!next.alreadyApplied) setCelebrate((n) => n + 1);
       say({
         tone: "ok",
         text: next.alreadyApplied
@@ -288,6 +305,36 @@ export default function App() {
     }
   };
 
+  // Keyboard shortcuts. Approving is deliberately never a single key.
+  const findRef = useRef(findPlan);
+  findRef.current = findPlan;
+  const modalOpen = !!(pending || split || showKeys);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      const typing = !!el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
+      if (e.key === "?" && !typing) { e.preventDefault(); setShowKeys((s) => !s); return; }
+      if (modalOpen || typing) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        if (location.hash === "#usher") location.hash = "#plan";
+        setTimeout(() => document.getElementById("guest-search")?.focus(), 0);
+      } else if (e.key === "f" || e.key === "F") {
+        if (location.hash !== "#usher") { e.preventDefault(); findRef.current(); }
+      } else if (e.key === "u" || e.key === "U") {
+        location.hash = "#usher";
+      } else if (e.key === "p" || e.key === "P") {
+        location.hash = "#plan";
+      } else if (e.key === "Escape") {
+        setSelectedTable(null);
+        setSelectedGroup(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modalOpen]);
+
   const approvedOcc = useMemo(() => (ev ? occupancy(ev.guests, ev.tables) : {}), [ev]);
   const proposedOcc = useMemo(() => (ev && proposal?.assignments ? proposedOccupancy(ev, proposal) : null), [ev, proposal]);
   const deltas = useMemo(() => tableDeltas(proposal?.moves ?? []), [proposal]);
@@ -305,6 +352,12 @@ export default function App() {
             ? "Cannot reach the local planning service. Start it with: python -m shaadios.devserver"
             : "Opening the seating chart…"}
         </p>
+        {!offline && (
+          <div className="skeleton" aria-hidden="true">
+            <div className="sk-row">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="sk sk-stat" />)}</div>
+            <div className="sk-row"><span className="sk sk-hall" /><span className="sk sk-side" /></div>
+          </div>
+        )}
       </main>
     );
   }
@@ -341,21 +394,21 @@ export default function App() {
         </nav>
       </header>
 
-      <section className="stats" aria-label="Wedding overview">
+      {view === "plan" && <section className="stats" aria-label="Wedding overview">
         <div className="stat rev">
           <span className="stat-label">Approved revision</span>
-          <span className="stat-num">{ev.revision}</span>
+          <span className="stat-num"><CountUp value={ev.revision} /></span>
           <span className="stat-sub">last saved chart</span>
         </div>
-        <div className="stat"><span className="stat-label">Confirmed</span><span className="stat-num">{ev.counts.confirmed}</span><span className="stat-sub">of {ev.counts.confirmed + ev.counts.pending} invited</span></div>
-        <div className="stat"><span className="stat-label">Seated</span><span className="stat-num">{ev.counts.assigned}</span><span className="stat-sub">of {ev.counts.places} places</span></div>
+        <div className="stat"><span className="stat-label">Confirmed</span><span className="stat-num"><CountUp value={ev.counts.confirmed} /></span><span className="stat-sub">of {ev.counts.confirmed + ev.counts.pending} invited</span></div>
+        <div className="stat"><span className="stat-label">Seated</span><span className="stat-num"><CountUp value={ev.counts.assigned} /></span><span className="stat-sub">of {ev.counts.places} places</span></div>
         <div className={`stat ${ev.counts.waiting ? "attn" : "calm"}`}>
           <span className="stat-label">Waiting</span>
-          <span className="stat-num">{ev.counts.waiting}</span>
+          <span className="stat-num"><CountUp value={ev.counts.waiting} /></span>
           <span className="stat-sub">{ev.counts.waiting ? "need a table" : "everyone placed"}</span>
         </div>
-        <div className="stat"><span className="stat-label">Locked</span><span className="stat-num">{ev.counts.locked}</span><span className="stat-sub">promised places</span></div>
-      </section>
+        <div className="stat"><span className="stat-label">Locked</span><span className="stat-num"><CountUp value={ev.counts.locked} /></span><span className="stat-sub">promised places</span></div>
+      </section>}
 
       <div className="sr-only" aria-live="assertive" role="status">{announce}</div>
 
@@ -416,22 +469,36 @@ export default function App() {
             {!handoff || handoff.instructions.length === 0 ? (
               <p className="empty-state">No approved changes yet. Proposals never appear here until an organiser approves them.</p>
             ) : (
-              <ol className="timeline large">
-                {handoff.instructions.map((i) => (
-                  <li key={i.order}>
-                    <span className="step-dot" aria-hidden="true">{i.order}</span>
-                    <div className="step-body">
-                      <div className="route">
-                        <span className="pill">{i.from ?? "Entry"}</span>
-                        <span className="route-arrow" aria-hidden="true">⟶</span>
-                        <span className="pill to">{i.to}</span>
+              <>
+                <div className="run-progress" aria-live="polite">
+                  <div className="run-bar"><span style={{ width: `${(100 * handoff.instructions.filter((i) => done[i.order]).length) / handoff.instructions.length}%` }} /></div>
+                  <span>
+                    {handoff.instructions.filter((i) => done[i.order]).length} of {handoff.instructions.length} done
+                    {handoff.instructions.every((i) => done[i.order]) ? " · everyone is in place" : " · work top to bottom so each table has room"}
+                  </span>
+                </div>
+                <ol className="run-sheet">
+                  {handoff.instructions.map((i) => (
+                    <li key={i.order} className={done[i.order] ? "done" : ""}>
+                      <span className="run-num" aria-hidden="true">{done[i.order] ? "✓" : i.order}</span>
+                      <div className="run-body">
+                        <div className="route big">
+                          <span className="pill">{i.from ?? "Entry"}</span>
+                          <span className="route-arrow" aria-hidden="true">⟶</span>
+                          <span className="pill to">{i.to}</span>
+                          <span className="run-count">{i.labels.length} {i.labels.length === 1 ? "guest" : "guests"}</span>
+                        </div>
+                        <p>{i.labels.join(", ")}</p>
+                        {i.coordinated && <small className="warn-text">Coordinate this swap in person.</small>}
                       </div>
-                      <p>{i.labels.join(", ")}</p>
-                      {i.coordinated && <small className="warn-text">Coordinate this swap in person.</small>}
-                    </div>
-                  </li>
-                ))}
-              </ol>
+                      <label className="run-check no-print">
+                        <input type="checkbox" checked={!!done[i.order]} onChange={() => toggleDone(i.order)} />
+                        <span>Done</span>
+                      </label>
+                    </li>
+                  ))}
+                </ol>
+              </>
             )}
           </section>
         </main>
@@ -455,6 +522,7 @@ export default function App() {
                   <button type="button" className="btn btn-primary btn-lg" onClick={findPlan} disabled={!!busy} aria-busy={busy === "solving"}>
                     {busy === "solving" && <span className="spinner" aria-hidden="true" />}
                     {busy === "solving" ? "Finding a plan…" : proposal ? "Recalculate" : "Find a plan"}
+                    {!busy && <kbd className="kbd-hint" aria-hidden="true">F</kbd>}
                   </button>
                 </div>
               </div>
@@ -489,6 +557,13 @@ export default function App() {
                 <li><span className="lg seat-empty" />Free</li>
                 <li><span className="lg seat-wheel" />Free wheelchair place</li>
                 <li><span className="lg seat-arriving" />Arriving in proposal</li>
+                <li>
+                  <svg className="lg-svg" viewBox="-8 -8 16 16" aria-hidden="true">
+                    <rect x={-7.5} y={-7.5} width={15} height={15} rx={4.5} fill="#fff3dc" stroke="#e0a63a" />
+                    <path d="M0,-4.5 C2.8,-1.5 3.6,0.6 3.6,2 C3.6,4.2 1.9,5.4 0,5.4 C-1.9,5.4 -3.6,4.2 -3.6,2 C-3.6,0.4 -2.4,-0.6 -1.6,-1.6 C-1.4,0 -0.6,0.8 0.2,0.8 C0.2,-1 -0.6,-2.6 0,-4.5 Z" fill="#d9781c" />
+                  </svg>
+                  Heater
+                </li>
                 <li><span className="lg warm" />Warm (near heaters)</li>
                 <li><span className="lg sheltered" />Sheltered</li>
                 <li><span className="lg draughty" />Draughty</li>
@@ -566,6 +641,19 @@ export default function App() {
                 onRetry={findPlan}
                 onRemedy={onRemedy}
               />
+            ) : ev.lastApprovalId && ev.counts.waiting === 0 && !(ev.attention?.length) ? (
+              <section className="card saved-card">
+                <span className="saved-seal" aria-hidden="true">✓</span>
+                <span className="kicker">Approved chart · revision {ev.revision}</span>
+                <h2 className="display">Everyone has a place</h2>
+                <p className="muted">
+                  {ev.counts.assigned} of {ev.counts.confirmed} confirmed guests are seated and {ev.counts.locked} promises are kept.
+                  The usher sheet shows only these approved moves.
+                </p>
+                <div className="row-actions">
+                  <a className="btn btn-primary" href="#usher">Open the usher sheet</a>
+                </div>
+              </section>
             ) : (
               <section className="card intro">
                 <span className="kicker">How it works</span>
@@ -619,8 +707,13 @@ export default function App() {
           <p className="muted">{pending.body}</p>
         </ConfirmDialog>
       )}
+      {celebrate > 0 && <Celebration key={celebrate} onDone={() => setCelebrate(0)} />}
+      {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
       <footer className="foot">
         <span>Fictional demo wedding · local build · storage: {ev?.storage ?? "unknown"}</span>
+        <button type="button" className="linkish foot-keys" onClick={() => setShowKeys(true)}>
+          Keyboard shortcuts <kbd>?</kbd>
+        </button>
         <span>The organiser makes the final decision.</span>
       </footer>
     </div>

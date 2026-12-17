@@ -1,3 +1,4 @@
+import { CountUp } from "./Flourish";
 import { moveSentence, statusTone } from "./logic";
 import type { Counts, Proposal, Remedy } from "./types";
 
@@ -30,7 +31,7 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
         </div>
         {c ? (
           <h2 id="proposal-title" className="headline">
-            <span className="big-num">{c.moved}</span>
+            <span className="big-num"><CountUp value={c.moved} start={0} ms={800} /></span>
             <span>
               existing guest{c.moved === 1 ? "" : "s"} move
               <small>{c.unchanged} of {c.previouslyAssigned} keep their table{p.provenMinimum ? " · proven fewest" : ""}</small>

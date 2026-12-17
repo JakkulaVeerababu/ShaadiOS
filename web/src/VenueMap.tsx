@@ -52,7 +52,12 @@ export function VenueMap(p: Props) {
   const cols = Math.max(...tables.map((t) => t.x)) + 1;
   const rows = Math.max(...tables.map((t) => t.y)) + 1;
   const width = PAD_X + cols * CELL + 16;
-  const height = PAD_Y + rows * CELL + 14;
+  const floorBottom = PAD_Y + rows * CELL;
+  const height = floorBottom + 78;
+  const floor = { x: PAD_X - 8, y: PAD_Y - 16, w: cols * CELL + 16, h: rows * CELL + 22 };
+  const stageW = Math.min(3 * CELL, floor.w - 40);
+  const stage = { x: floor.x + (floor.w - stageW) / 2, y: floorBottom + 22, w: stageW, h: 40 };
+  const lights = Array.from({ length: Math.floor(floor.w / 22) }, (_, i) => floor.x + 11 + i * 22);
   const byId = new Map(tables.map((t) => [t.id, t]));
   const entrance = { cx: 30, cy: PAD_Y + CELL / 2 };
 
@@ -91,10 +96,40 @@ export function VenueMap(p: Props) {
         <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
           <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#5a4320" floodOpacity="0.16" />
         </filter>
+        <pattern id="floorTile" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="22" height="22" fill="none" />
+          <rect x="10" y="10" width="2" height="2" fill="#c9a96a" opacity="0.22" />
+        </pattern>
+        <linearGradient id="floorWash" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fffaf0" />
+          <stop offset="100%" stopColor="#f7eedc" />
+        </linearGradient>
+        <linearGradient id="stageGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="#8c5a06" />
+          <stop offset="50%" stopColor="#d4961c" />
+          <stop offset="100%" stopColor="#8c5a06" />
+        </linearGradient>
+        <radialGradient id="bulb" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fff3c4" />
+          <stop offset="55%" stopColor="#f5c04a" />
+          <stop offset="100%" stopColor="#f5c04a" stopOpacity="0" />
+        </radialGradient>
         <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" className="arrow-head" />
         </marker>
       </defs>
+
+      <g aria-hidden="true" className="hall-decor">
+        <rect x={floor.x} y={floor.y} width={floor.w} height={floor.h} rx={26} fill="url(#floorWash)" className="floor" />
+        <rect x={floor.x} y={floor.y} width={floor.w} height={floor.h} rx={26} fill="url(#floorTile)" />
+        <path d={`M${floor.x + 8},${floor.y + 2} ${lights.map((x, i) => `Q${x - 11},${floor.y + (i % 2 ? 9 : 12)} ${x},${floor.y + 4}`).join(" ")}`} className="light-string" />
+        {lights.map((x, i) => (
+          <circle key={`l${i}`} cx={x} cy={floor.y + 5} r={4.2} fill="url(#bulb)" className="bulb" style={{ animationDelay: `${(i % 7) * 0.45}s` }} />
+        ))}
+        <rect x={stage.x} y={stage.y} width={stage.w} height={stage.h} rx={20} fill="url(#stageGrad)" className="stage" />
+        <rect x={stage.x + 5} y={stage.y + 5} width={stage.w - 10} height={stage.h - 10} rx={15} className="stage-inner" />
+        <text x={stage.x + stage.w / 2} y={stage.y + 25} textAnchor="middle" className="stage-label">STAGE · MANDAP</text>
+      </g>
 
       <g aria-hidden="true">
         <rect x={8} y={entrance.cy - 30} width={44} height={60} rx={22} className="entrance" />
@@ -102,7 +137,15 @@ export function VenueMap(p: Props) {
         <text x={entrance.cx} y={entrance.cy + 11} textAnchor="middle" className="entrance-glyph">↦</text>
         {tables.filter((t) => t.warmth === "warm").map((t) => {
           const { cx, cy } = centre(t);
-          return <circle key={`h-${t.id}`} cx={cx} cy={cy} r={58} fill="url(#halo)" className="halo" />;
+          return (
+            <g key={`h-${t.id}`}>
+              <circle cx={cx} cy={cy} r={58} fill="url(#halo)" className="halo" />
+              <g className="heater" transform={`translate(${cx - 50}, ${cy - 50})`}>
+                <rect x={-8} y={-8} width={16} height={16} rx={5} />
+                <path d="M0,-4.5 C2.8,-1.5 3.6,0.6 3.6,2 C3.6,4.2 1.9,5.4 0,5.4 C-1.9,5.4 -3.6,4.2 -3.6,2 C-3.6,0.4 -2.4,-0.6 -1.6,-1.6 C-1.4,0 -0.6,0.8 0.2,0.8 C0.2,-1 -0.6,-2.6 0,-4.5 Z" />
+              </g>
+            </g>
+          );
         })}
       </g>
 

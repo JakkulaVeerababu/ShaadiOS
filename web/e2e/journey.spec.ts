@@ -79,6 +79,10 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.locator(".decision")).toContainText("388 of 392");
   await snap(a, "07-four-moves");
   await a.getByRole("button", { name: "Approve plan" }).click();
+  if (shots) {
+    await a.waitForTimeout(1100);
+    await a.screenshot({ path: `${shots}07b-approved.png` });
+  }
   await expect(stat(a, "Seated")).toHaveText("400");
   await expect(stat(a, "Waiting")).toHaveText("0");
   await expect(stat(a, "Approved revision")).toHaveText("5");
@@ -86,9 +90,9 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   // 9. Reload keeps the saved chart; the usher sees approved destinations only.
   await a.reload();
   await expect(stat(a, "Seated")).toHaveText("400");
-  await a.getByRole("link", { name: "Usher" }).click();
+  await a.getByRole("link", { name: "Usher", exact: true }).click();
   await expect(a.locator(".usher-card")).toContainText("revision 5");
-  await expect(a.locator(".usher-card .timeline li")).toHaveCount(3);
+  await expect(a.locator(".usher-card .run-sheet li")).toHaveCount(3);
   await expect(a.locator(".usher-card")).not.toContainText("Requires");
   await snap(a, "08-usher");
 });

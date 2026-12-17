@@ -59,8 +59,8 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
       <label className="search">
         <span className="sr-only">Search guests by name, ID or group</span>
         <span className="search-icon" aria-hidden="true">⌕</span>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search a guest — try “Dadi” or “G001”" autoComplete="off" />
+        <input id="guest-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search a guest or group — press /" autoComplete="off" />
       </label>
       {query && (
         <ul className="results" aria-label={`${results.length} matching guests`}>

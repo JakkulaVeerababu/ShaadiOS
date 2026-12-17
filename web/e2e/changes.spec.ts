@@ -99,3 +99,25 @@ test("CSV check reports problems by row without saving anything", async ({ page 
   await page.reload();
   await expect(stat(page, "Approved revision")).toHaveText("1");
 });
+
+test("keyboard shortcuts: ? sheet, / search, F plan, U usher, never approve by key", async ({ page }) => {
+  await page.goto("/?event=e2e-import");
+  await expect(stat(page, "Seated")).toHaveText("392");
+  await page.keyboard.press("?");
+  const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(sheet).toContainText("Approving is never a single key");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await page.keyboard.press("/");
+  await expect(page.locator("#guest-search")).toBeFocused();
+  await page.keyboard.type("f");            // typing in search must not trigger shortcuts
+  await expect(page.locator(".decision")).toHaveCount(0);
+  await page.locator("#guest-search").fill("");
+  await page.locator("body").click({ position: { x: 5, y: 400 } });
+  await page.keyboard.press("f");
+  await expect(page.locator(".decision")).toBeVisible();
+  await page.keyboard.press("u");
+  await expect(page).toHaveURL(/#usher/);
+  await page.keyboard.press("p");
+  await expect(page).toHaveURL(/#plan/);
+});
