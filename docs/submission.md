@@ -22,7 +22,7 @@ independent rule checker before it can be approved.
 | Judging area | What we can show |
 |---|---|
 | Idea and impact | The late family of eight; the only warm table with a wheelchair place already holds Dadi. Usability feedback: **not yet collected** (see `docs/usability-session.md`). |
-| AWS implementation | Python Lambda handler, SAM template (`infra/template.yaml`), Lambda container with OR-Tools, DynamoDB conditional writes on `revision`. Run status: see README "Local AWS path". Nothing is deployed to the cloud. |
+| AWS implementation | Python Lambda handler, SAM template (`infra/template.yaml`), Lambda container with OR-Tools, DynamoDB conditional writes on `revision`. Ran end to end under `sam local start-api` with DynamoDB Local: 6-move plan, stale approval rejected with 409, conflict, consented split, 4-move approval, idempotent retry, usher handoff (`docs/evidence/sam-local-2026-12-17.md`). Nothing is deployed to the cloud. |
 | Design and usability | Floor plan with seat-level occupancy, text table list equivalent, keyboard-operable map, explicit consent step, usher view without private needs. Screenshots in `docs/screenshots/`. |
 | Execution | 6 moves / 386 unchanged (proven optimal), 4 moves / 388 unchanged after a consented split, impossible case with a tested remedy, stale approval rejected with HTTP 409. 18 pytest, 7 Vitest and 2 Playwright tests. Timing in `docs/evidence/`. |
 | Recorded demo | Follows the storyboard below; use only results the recording reproduces. |

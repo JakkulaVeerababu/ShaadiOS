@@ -98,7 +98,7 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Limitations
 
-- The SAM + DynamoDB Local path is written (template, container, launcher) but has not yet been run end to end on the team laptop; the recorded tests use the identical handler through the plain local server.
+- The SAM + DynamoDB Local path was run end to end on 17 December 2026 (see `docs/evidence/sam-local-2026-12-17.md`). The automated Playwright tests use the same handler through the plain local server, not SAM.
 - No usability session has been run yet (template in `docs/usability-session.md`).
 - Local demonstration only: no authentication or per-event authorisation. A two-tab demo does not establish multi-user access control.
 - The reference case has few movable guests; the benchmark adds a crowded case but this is not a general performance claim.

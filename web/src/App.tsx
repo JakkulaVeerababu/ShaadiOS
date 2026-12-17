@@ -456,7 +456,7 @@ export default function App() {
         />
       )}
       <footer className="foot">
-        <span>Fictional demo wedding · runs locally with AWS SAM and DynamoDB Local</span>
+        <span>Fictional demo wedding · local build · storage: {ev?.storage ?? "unknown"}</span>
         <span>The organiser makes the final decision.</span>
       </footer>
     </div>

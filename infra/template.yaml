@@ -25,22 +25,34 @@ Resources:
       Events:
         GetEvent:
           Type: Api
-          Properties: { Path: /events/{eventId}, Method: GET }
+          Properties:
+            Path: "/events/{eventId}"
+            Method: GET
         PatchEvent:
           Type: Api
-          Properties: { Path: /events/{eventId}, Method: PATCH }
+          Properties:
+            Path: "/events/{eventId}"
+            Method: PATCH
         Proposals:
           Type: Api
-          Properties: { Path: /events/{eventId}/proposals, Method: POST }
+          Properties:
+            Path: "/events/{eventId}/proposals"
+            Method: POST
         Approvals:
           Type: Api
-          Properties: { Path: /events/{eventId}/approvals, Method: POST }
+          Properties:
+            Path: "/events/{eventId}/approvals"
+            Method: POST
         Handoff:
           Type: Api
-          Properties: { Path: /events/{eventId}/handoff, Method: GET }
+          Properties:
+            Path: "/events/{eventId}/handoff"
+            Method: GET
         Preflight:
           Type: Api
-          Properties: { Path: /events/{proxy+}, Method: OPTIONS }
+          Properties:
+            Path: "/events/{proxy+}"
+            Method: OPTIONS
     Metadata:
       Dockerfile: infra/Dockerfile
       DockerContext: ..
