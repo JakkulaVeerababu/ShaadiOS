@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from datetime import datetime, timezone
 
 from pydantic import ValidationError
 
@@ -56,6 +57,20 @@ def _save(state: EventState, expected: int) -> None:
         raise _stale(current, expected) from exc
 
 
+HISTORY_LIMIT = 40
+
+
+def _log(state: EventState, kind: str, text: str, **extra) -> None:
+    """Append a short, privacy-safe entry: what changed, never why or anyone's needs."""
+    entry = {"revision": state.revision, "kind": kind, "text": text,
+             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **extra}
+    state.history = (state.history + [entry])[-HISTORY_LIMIT:]
+
+
+def _people(n: int) -> str:
+    return f"{n} {'person' if n == 1 else 'people'}"
+
+
 def counts(state: EventState) -> dict:
     confirmed = state.confirmed_set()
     assigned = [g for g in state.confirmedIds if g in state.assignments]
@@ -85,6 +100,7 @@ def seed(event_file: dict, replace: bool = False) -> dict:
     if replace:
         store.delete_event(ev.eventId)
     state = state_from_file(ev)
+    _log(state, "seed", f"Wedding loaded: {len(state.confirmedIds)} confirmed guests at {len(state.tables)} tables.")
     try:
         store.put_state(state.model_dump(), None)
     except ConflictError as exc:
@@ -110,6 +126,7 @@ def view(state: EventState) -> dict:
         "storage": storage_label(),
         "groupNames": state.groupNames,
         "attention": attention(state),
+        "history": list(reversed(state.history)),
     }
 
 
@@ -133,6 +150,11 @@ def apply_command(event_id: str, body: dict) -> dict:
     if isinstance(cmd, UpdateTable):
         _update_table(new, cmd)
         new.revision = state.revision + 1
+        t = new.table_map()[cmd.tableId]
+        bits = [f"warmth {t.warmth}" if cmd.warmth else None,
+                f"{t.capacity} usable places" if cmd.capacity is not None else None,
+                f"{t.wheelchairSpaces} wheelchair places" if cmd.wheelchairSpaces is not None else None]
+        _log(new, "venue", f"Venue change at {t.id}: {', '.join(b for b in bits if b)}.", table=t.id)
         _save(new, state.revision)
         return view(new)
 
@@ -190,6 +212,19 @@ def apply_command(event_id: str, body: dict) -> dict:
     if issues:
         raise ApiError(422, "contradictoryInput", "That change would contradict existing rules.", issues)
     new.revision = state.revision + 1
+    name = group_name(cmd.groupId, new.groupNames)
+    n = len(members)
+    if isinstance(cmd, CancelGroup):
+        _log(new, "cancel", f"Cancelled {name} ({_people(n)}); their places are free.")
+    elif isinstance(cmd, ConfirmGroup):
+        _log(new, "confirm", f"Confirmed {name} ({_people(n)}); waiting for a table.")
+    elif isinstance(cmd, LockGroup):
+        _log(new, "lock", f"Locked {name} at {new.assignments.get(new_members[0].id)}.")
+    elif isinstance(cmd, UnlockGroup):
+        _log(new, "unlock", f"Released the promise to {name}.")
+    elif isinstance(cmd, SplitGroup):
+        sizes = " + ".join(str(len(p)) for p in cmd.parts)
+        _log(new, "split", f"Split {name} into {sizes}, with their consent.")
     _save(new, state.revision)
     return view(new)
 
@@ -323,6 +358,8 @@ def create_proposal(event_id: str, body: dict) -> dict:
         "unmetPreferences": result.unmet_preferences,
         "moves": moves,
         "changedTables": changed,
+        "evidence": {**result.stats, "seconds": round(result.seconds, 3),
+                     "checks": check["checks"]},
         "counts": check["counts"],
         "assignments": result.assignments,
     })
@@ -351,6 +388,9 @@ def approve(event_id: str, body: dict) -> dict:
     new.revision = state.revision + 1
     new.lastApprovalId = req.proposalId
     new.approvedRevision = new.revision
+    first = sum(m["count"] for m in moves if m["firstAssignment"])
+    _log(new, "approve", f"Approved a plan: {proposal['moveCount']} existing guests move, "
+                         f"{first} first seats.", proposalId=req.proposalId)
     new.handoff = [{"order": m["order"], "labels": m["labels"], "from": m["from"], "to": m["to"],
                     "coordinated": m["coordinated"]} for m in moves]
     _save(new, state.revision)

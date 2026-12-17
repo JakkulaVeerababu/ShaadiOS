@@ -45,6 +45,7 @@ export interface EventView {
   storage?: string;
   groupNames?: Record<string, string>;
   attention?: Attention[];
+  history?: HistoryEntry[];
 }
 
 export interface Move {
@@ -90,6 +91,7 @@ export interface Proposal {
   unmetPreferences?: number;
   moves?: Move[];
   changedTables?: string[];
+  evidence?: Evidence;
   counts?: {
     confirmed: number;
     previouslyAssigned: number;
@@ -140,4 +142,35 @@ export interface ImportCheck {
   problems: ImportProblem[];
   problemCount: number;
   summary?: { tables: number; places: number; guests: number; groups: number; seated: number; waiting: number; separations: number };
+}
+
+export interface HistoryEntry {
+  revision: number;
+  kind: "seed" | "confirm" | "lock" | "unlock" | "split" | "cancel" | "venue" | "approve";
+  text: string;
+  at: string;
+  table?: string;
+  proposalId?: string;
+}
+
+export interface EvidenceCheck {
+  rule: string;
+  label: string;
+  checked: number;
+  ok: boolean;
+}
+
+export interface Evidence {
+  groups: number;
+  lockedGroups: number;
+  movableGroups: number;
+  movableGuests: number;
+  tables: number;
+  decisions: number;
+  ruledOut: number;
+  constraints: number;
+  lowerBound: number | null;
+  workers: number;
+  seconds: number;
+  checks: EvidenceCheck[];
 }

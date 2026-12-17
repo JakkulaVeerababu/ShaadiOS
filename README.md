@@ -62,6 +62,10 @@ flowchart LR
 | Cancellation | "Cancel attendance…" (with confirmation) frees the party's places in the approved chart; the same repair flow then uses them. With the late family confirmed and the college friends cancelled: **4 moves instead of 6**. |
 | Venue change | Open a table and record what the venue team reports (heater failed, fewer places, table unusable). The chart is kept, affected guests are flagged on a banner and the map, and settled guests move only through an approved plan. T01's heater failing: "Dadi and companion are promised T01, which is no longer warm" plus a tested option to release that promise (2 moves to warm T02). |
 | CSV import | `scripts/import_csv.py tables.csv guests.csv` builds an event file; the app's "Check a guest list" panel checks sheets without saving. Problems are listed by file, row and column with a fix. Sample sheets in `examples/csv/` round-trip exactly to the demo wedding. |
+| Solver evidence | Each proposal opens a "How we know this is right" panel: how the search was narrowed (131 parties, 128 fixed by promises, 114 table options ruled out, 6 real choices), the proven lower bound from CP-SAT, and the seven rules the independent checker verified with counts. |
+| Live awareness | Every open tab checks for newer revisions every 4 seconds. When another organiser saves, a banner names the change ("Locked College friends at T02.") and says the open proposal can no longer be approved. The server still enforces this with HTTP 409. |
+| Activity history | Each saved revision adds one short line (confirm, lock, split, cancel, venue change, approval), newest first, capped at 40 entries. Lines say what changed, never anyone's needs. |
+| Usher languages | The usher sheet switches between English, हिन्दी and తెలుగు, remembered on that device. Names and table numbers are never translated. The translations have not been reviewed by a native speaker on the team yet. |
 
 ## Run it locally
 
@@ -139,6 +143,10 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 | Heater fails at T01 | Tested release of a promise | CSV check by row |
 |---|---|---|
 | ![](docs/screenshots/10-heater-failed.png) | ![](docs/screenshots/11-release-offer.png) | ![](docs/screenshots/13-csv-check.png) |
+
+| How we know it is right | Another organiser saved | Approved, petals fall |
+|---|---|---|
+| ![](docs/screenshots/14-evidence.png) | ![](docs/screenshots/15-live.png) | ![](docs/screenshots/07b-approved.png) |
 
 ## Limitations
 

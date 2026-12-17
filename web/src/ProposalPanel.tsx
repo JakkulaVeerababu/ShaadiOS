@@ -1,6 +1,6 @@
 import { CountUp } from "./Flourish";
 import { moveSentence, statusTone } from "./logic";
-import type { Counts, Proposal, Remedy } from "./types";
+import type { Counts, Evidence, Proposal, Remedy } from "./types";
 
 interface Props {
   proposal: Proposal;
@@ -57,6 +57,8 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
           </dl>
         </>
       )}
+
+      {p.evidence && c && <EvidencePanel e={p.evidence} moved={c.moved} proven={!!p.provenMinimum} />}
 
       {p.moves && p.moves.length > 0 && (
         <div className="timeline-wrap">
@@ -129,5 +131,48 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
         <button type="button" className="btn btn-quiet" onClick={onReviewRules}>Review rules</button>
       </div>
     </section>
+  );
+}
+
+function EvidencePanel({ e, moved, proven }: { e: Evidence; moved: number; proven: boolean }) {
+  const passed = e.checks.filter((c) => c.ok).length;
+  return (
+    <details className="evidence">
+      <summary>
+        <span className="ev-seal" aria-hidden="true">✓</span>
+        <span>
+          <strong>How we know this is right</strong>
+          <small>
+            {passed} of {e.checks.length} independent checks passed
+            {proven && e.lowerBound !== null ? ` · no plan can move fewer than ${e.lowerBound}` : ""} · {e.seconds.toFixed(2)} s
+          </small>
+        </span>
+      </summary>
+      <div className="ev-body">
+        <ol className="ev-funnel" aria-label="How the search was narrowed">
+          <li><strong>{e.groups}</strong><span>parties at {e.tables} tables</span></li>
+          <li><strong>{e.lockedGroups}</strong><span>keep a promised table, fixed in place</span></li>
+          <li><strong>{e.ruledOut}</strong><span>table options ruled out by warmth, access or space</span></li>
+          <li className="hot"><strong>{e.decisions}</strong><span>real choices left for {e.movableGroups} parties ({e.movableGuests} people)</span></li>
+        </ol>
+        {proven && e.lowerBound !== null && (
+          <p className="ev-proof">
+            CP-SAT proved that every valid plan moves at least <strong>{e.lowerBound}</strong> seated guests.
+            This plan moves <strong>{moved}</strong>, so none can disturb fewer.
+          </p>
+        )}
+        <h4 className="section-title">Checked again by separate code before you see it</h4>
+        <ul className="ev-checks">
+          {e.checks.map((c) => (
+            <li key={c.rule} className={c.ok ? "ok" : "bad"}>
+              <span aria-hidden="true">{c.ok ? "✓" : "✕"}</span>
+              <span>{c.label}</span>
+              <small>{c.checked}</small>
+            </li>
+          ))}
+        </ul>
+        <p className="ev-foot">OR-Tools CP-SAT · {e.constraints} constraints · {e.workers} search workers · checked again on approval</p>
+      </div>
+    </details>
   );
 }

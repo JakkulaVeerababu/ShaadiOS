@@ -76,9 +76,29 @@ def check_assignment(state: EventState, candidate: dict[str, str]) -> dict:
                    if gid in state.assignments and state.assignments[gid] != tid)
     first = sorted(gid for gid in seated if gid not in state.assignments)
     previously = sum(1 for gid in confirmed if gid in state.assignments)
+    kinds = {v["kind"] for v in violations}
+    groups_checked = len(group_tables)
+    locked = sum(1 for g in guests.values() if g.locked and g.id in confirmed)
+    active_pairs = sum(1 for p in state.separatePairs if len(p) == 2 and p[0] in seated and p[1] in seated)
+
+    def rule(key: str, label: str, n: int, bad_kinds: set[str]) -> dict:
+        return {"rule": key, "label": label, "checked": n, "ok": not (kinds & bad_kinds)}
+
+    checks = [
+        rule("everyone", "Every confirmed guest seated exactly once", len(confirmed),
+             {"unknownGuest", "notConfirmed", "unknownTable", "missingGuest"}),
+        rule("groups", "Groups kept together", groups_checked, {"splitGroup"}),
+        rule("locks", "Promised places kept", locked, {"brokenLock"}),
+        rule("capacity", "No table over its usable places", len(count), {"capacity"}),
+        rule("wheelchair", "Wheelchair places available", sum(wheel.values()), {"wheelchair"}),
+        rule("warmth", "Required warmth met",
+             sum(1 for gid in seated if guests[gid].needsWarmth), {"warmth"}),
+        rule("separation", "Guests who must sit apart are apart", active_pairs, {"separation"}),
+    ]
     return {
         "ok": not violations,
         "violations": violations,
+        "checks": checks,
         "movedGuestIds": moved,
         "firstAssignmentIds": first,
         "counts": {

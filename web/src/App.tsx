@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, EVENT_ID } from "./api";
+import { Activity } from "./Activity";
 import { ConfirmDialog } from "./Dialogs";
 import { Celebration, CountUp, Shortcuts } from "./Flourish";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
@@ -8,6 +9,7 @@ import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, 
 import { ProposalPanel } from "./ProposalPanel";
 import type { Command, EventView, Handoff, Proposal, Remedy, Table } from "./types";
 import { VenueMap } from "./VenueMap";
+import { LANGS, USHER_TEXT, type Lang } from "./usherText";
 
 type Notice = { tone: "ok" | "warn" | "bad"; text: string } | null;
 type Pending = {
@@ -99,6 +101,10 @@ export default function App() {
   const [celebrate, setCelebrate] = useState(0);
   const [showKeys, setShowKeys] = useState(false);
   const [done, setDone] = useState<Record<number, boolean>>({});
+  const [remote, setRemote] = useState<EventView | null>(null);
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("shaadios-usher-lang") as Lang) || "en");
+  const T = USHER_TEXT[lang] ?? USHER_TEXT.en;
+  const chooseLang = (l: Lang) => { setLang(l); localStorage.setItem("shaadios-usher-lang", l); };
   const doneKey = handoff ? `shaadios-usher-${EVENT_ID}-${handoff.approvedRevision}` : null;
   useEffect(() => {
     if (!doneKey) return;
@@ -145,6 +151,29 @@ export default function App() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Live awareness: notice when another organiser saves, without replacing what is on screen.
+  const revRef = useRef<number | null>(null);
+  revRef.current = ev?.revision ?? null;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  useEffect(() => {
+    const tick = async () => {
+      if (document.hidden || busyRef.current || revRef.current === null) return;
+      try {
+        const latest = await api.getEvent();
+        if (revRef.current !== null && latest.revision > revRef.current) setRemote(latest);
+      } catch { /* the offline banner is handled by user actions */ }
+    };
+    const t = setInterval(tick, 4000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (remote && ev && ev.revision >= remote.revision) setRemote(null);
+  }, [ev, remote]);
+  useEffect(() => {
+    if (remote) setAnnounce(`Another organiser saved revision ${remote.revision}.`);
+  }, [remote?.revision]);
 
   useEffect(() => {
     const onHash = () => setView(location.hash === "#usher" ? "usher" : "plan");
@@ -429,6 +458,20 @@ export default function App() {
           </button>
         </div>
       )}
+      {remote && stale === null && (
+        <div className="banner live" role="status">
+          <span className="live-dot" aria-hidden="true" />
+          <span>
+            <strong>Another organiser just saved revision {remote.revision}.</strong>{" "}
+            {(remote.history ?? []).filter((h) => h.revision > ev.revision).map((h) => h.text).reverse().join(" ")}
+            {proposal?.proposalId ? ` Your proposal from revision ${proposal.baseRevision} can no longer be approved.` : ""}
+          </span>
+          <button type="button" className="btn btn-primary btn-sm"
+            onClick={() => { setEv(remote); setProposal(null); setRemote(null); say(null); }}>
+            Show revision {remote.revision}
+          </button>
+        </div>
+      )}
       {view === "plan" && (ev.attention?.length ?? 0) > 0 && (
         <div className="banner attention" role="alert">
           <span className="banner-icon" aria-hidden="true">!</span>
@@ -461,20 +504,27 @@ export default function App() {
           <section className="card usher-card">
             <div className="card-head">
               <div>
-                <span className="kicker">Approved instructions only · revision {handoff?.approvedRevision ?? "—"}</span>
-                <h2 className="display">Where to take each party</h2>
+                <span className="kicker">{T.kicker} · {T.revision} {handoff?.approvedRevision ?? "—"}</span>
+                <h2 className="display" lang={lang}>{T.title}</h2>
               </div>
-              <button type="button" className="btn btn-secondary no-print" onClick={() => window.print()}>Print sheet</button>
+              <div className="usher-tools no-print">
+                <div className="lang-switch" role="group" aria-label="Language for ushers">
+                  {LANGS.map((l) => (
+                    <button key={l.id} type="button" lang={l.id} aria-pressed={lang === l.id} onClick={() => chooseLang(l.id)}>{l.label}</button>
+                  ))}
+                </div>
+                <button type="button" className="btn btn-secondary" onClick={() => window.print()}>{T.print}</button>
+              </div>
             </div>
             {!handoff || handoff.instructions.length === 0 ? (
-              <p className="empty-state">No approved changes yet. Proposals never appear here until an organiser approves them.</p>
+              <p className="empty-state" lang={lang}>{T.empty}</p>
             ) : (
               <>
                 <div className="run-progress" aria-live="polite">
                   <div className="run-bar"><span style={{ width: `${(100 * handoff.instructions.filter((i) => done[i.order]).length) / handoff.instructions.length}%` }} /></div>
-                  <span>
-                    {handoff.instructions.filter((i) => done[i.order]).length} of {handoff.instructions.length} done
-                    {handoff.instructions.every((i) => done[i.order]) ? " · everyone is in place" : " · work top to bottom so each table has room"}
+                  <span lang={lang}>
+                    {T.progress(handoff.instructions.filter((i) => done[i.order]).length, handoff.instructions.length)}
+                    {" · "}{handoff.instructions.every((i) => done[i.order]) ? T.allDone : T.order}
                   </span>
                 </div>
                 <ol className="run-sheet">
@@ -483,17 +533,17 @@ export default function App() {
                       <span className="run-num" aria-hidden="true">{done[i.order] ? "✓" : i.order}</span>
                       <div className="run-body">
                         <div className="route big">
-                          <span className="pill">{i.from ?? "Entry"}</span>
+                          <span className="pill" lang={lang}>{i.from ?? T.entry}</span>
                           <span className="route-arrow" aria-hidden="true">⟶</span>
                           <span className="pill to">{i.to}</span>
-                          <span className="run-count">{i.labels.length} {i.labels.length === 1 ? "guest" : "guests"}</span>
+                          <span className="run-count" lang={lang}>{T.guests(i.labels.length)}</span>
                         </div>
                         <p>{i.labels.join(", ")}</p>
-                        {i.coordinated && <small className="warn-text">Coordinate this swap in person.</small>}
+                        {i.coordinated && <small className="warn-text" lang={lang}>{T.coordinate}</small>}
                       </div>
                       <label className="run-check no-print">
                         <input type="checkbox" checked={!!done[i.order]} onChange={() => toggleDone(i.order)} />
-                        <span>Done</span>
+                        <span lang={lang}>{T.done}</span>
                       </label>
                     </li>
                   ))}
@@ -676,6 +726,7 @@ export default function App() {
               names={ev.groupNames}
               onCancelGroup={askCancel}
             />
+            <Activity history={ev.history ?? []} current={ev.revision} />
           </aside>
         </main>
       )}

@@ -62,6 +62,7 @@ class EventState(Strict):
     approvedRevision: Optional[int] = None
     handoff: list[dict] = []
     groupNames: dict[str, str] = {}
+    history: list[dict] = []
 
     # Convenience lookups (not stored).
     def table_map(self) -> dict[str, Table]:

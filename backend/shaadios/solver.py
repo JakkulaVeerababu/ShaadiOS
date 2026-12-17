@@ -44,6 +44,7 @@ class SolveResult:
     comfort_status: str | None = None
     seconds: float = 0.0
     note: str | None = None
+    stats: dict = field(default_factory=dict)
 
 
 def build_groups(state: EventState) -> dict[str, GroupInfo]:
@@ -167,8 +168,21 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
     solver.parameters.random_seed = 7
     code = solver.Solve(model)
     status = STATUS.get(code, "UNKNOWN")
+    possible = sum(1 for g in movable for t in state.tables)
+    stats = {
+        "groups": len(groups),
+        "lockedGroups": len(fixed),
+        "movableGroups": len(movable),
+        "movableGuests": sum(len(g.members) for g in movable),
+        "tables": len(state.tables),
+        "decisions": len(x),
+        "ruledOut": possible - len(x),
+        "constraints": len(model.Proto().constraints),
+        "lowerBound": int(round(solver.BestObjectiveBound())) if status in ("OPTIMAL", "FEASIBLE") else None,
+        "workers": workers,
+    }
     if status not in ("OPTIMAL", "FEASIBLE"):
-        return SolveResult(status, seconds=time.perf_counter() - started)
+        return SolveResult(status, seconds=time.perf_counter() - started, stats=stats)
 
     def read_solution(s: cp_model.CpSolver) -> dict[str, str]:
         out = {}
@@ -183,7 +197,7 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
 
     best_moves = int(round(solver.ObjectiveValue()))
     assignments = read_solution(solver)
-    result = SolveResult(status, assignments, moves=best_moves)
+    result = SolveResult(status, assignments, moves=best_moves, stats=stats)
 
     def unmet_for(assign: dict[str, str]) -> int:
         return sum(1 for g in groups.values() for m in g.members
