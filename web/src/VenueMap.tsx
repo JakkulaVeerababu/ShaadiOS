@@ -20,18 +20,21 @@ interface Props {
   selected: string | null;
   onSelect: (id: string) => void;
   highlightOnlyChanged: boolean;
+  alerts?: Set<string>;
 }
 
 function centre(t: Table) {
   return { cx: PAD_X + t.x * CELL + CELL / 2, cy: PAD_Y + t.y * CELL + CELL / 2 };
 }
 
-type Seat = "taken" | "arriving" | "empty" | "wheel-empty";
+type Seat = "taken" | "arriving" | "empty" | "wheel-empty" | "over";
 
 function seatsFor(t: Table, stay: number, arriving: number): Seat[] {
   const out: Seat[] = [];
-  for (let i = 0; i < t.capacity; i++) {
-    if (i < stay) out.push("taken");
+  const total = Math.max(t.capacity, stay + arriving);
+  for (let i = 0; i < total; i++) {
+    if (i >= t.capacity) out.push("over");
+    else if (i < stay) out.push("taken");
     else if (i < stay + arriving) out.push("arriving");
     else out.push("empty");
   }
@@ -45,6 +48,7 @@ function seatsFor(t: Table, stay: number, arriving: number): Seat[] {
 
 export function VenueMap(p: Props) {
   const { tables, approved, proposed, leaving, arriving, changed, moves, selected, onSelect, highlightOnlyChanged } = p;
+  const alerts = p.alerts ?? new Set<string>();
   const cols = Math.max(...tables.map((t) => t.x)) + 1;
   const rows = Math.max(...tables.map((t) => t.y)) + 1;
   const width = PAD_X + cols * CELL + 16;
@@ -109,12 +113,13 @@ export function VenueMap(p: Props) {
         const out = leaving[t.id] ?? 0;
         const inn = arriving[t.id] ?? 0;
         const isChanged = changed.has(t.id);
+        const isAlert = alerts.has(t.id);
         const dim = !!(highlightOnlyChanged && proposed && !isChanged);
         const seats = seatsFor(t, proposed ? before - out : before, proposed ? inn : 0);
         const fill = t.warmth === "warm" ? "url(#tableWarm)" : t.warmth === "sheltered" ? "url(#tableSheltered)" : "url(#tableDraughty)";
         const label =
           `${t.id}, ${WARMTH_LABEL[t.warmth]}, ${t.wheelchairSpaces} wheelchair place${t.wheelchairSpaces === 1 ? "" : "s"}, ` +
-          `${before} of ${t.capacity} seated` +
+          `${before} of ${t.capacity} seated` + (isAlert ? ", needs attention" : "") +
           (proposed && after !== before ? `, proposed ${after}: ${out} leave, ${inn} arrive` : "");
         return (
           <g
@@ -123,14 +128,15 @@ export function VenueMap(p: Props) {
             tabIndex={0}
             aria-pressed={selected === t.id}
             aria-label={label}
-            className={`tbl ${t.warmth} ${isChanged ? "changed" : ""} ${dim ? "dim" : ""} ${selected === t.id ? "sel" : ""}`}
+            className={`tbl ${t.warmth} ${isChanged ? "changed" : ""} ${isAlert ? "alert" : ""} ${t.capacity === 0 ? "closed" : ""} ${dim ? "dim" : ""} ${selected === t.id ? "sel" : ""}`}
             onClick={() => onSelect(t.id)}
             onKeyDown={key(t.id)}
           >
             <circle cx={cx} cy={cy} r={SEAT_RING + 9} className="hit" />
             {isChanged && <circle cx={cx} cy={cy} r={SEAT_RING + 8} className="change-ring" />}
+            {isAlert && !isChanged && <circle cx={cx} cy={cy} r={SEAT_RING + 8} className="alert-ring" />}
             {seats.map((s, i) => {
-              const a = (-90 + (360 / t.capacity) * i) * (Math.PI / 180);
+              const a = (-90 + (360 / seats.length) * i) * (Math.PI / 180);
               return (
                 <circle
                   key={i}
@@ -146,6 +152,12 @@ export function VenueMap(p: Props) {
             <text x={cx} y={cy + 12} textAnchor="middle" className="tbl-occ">
               {proposed && after !== before ? `${before}→${after}` : `${before}/${t.capacity}`}
             </text>
+            {isAlert && !proposed && (
+              <g className="alert-badge">
+                <circle cx={cx + R - 2} cy={cy - R + 2} r={9} />
+                <text x={cx + R - 2} y={cy - R + 6} textAnchor="middle">!</text>
+              </g>
+            )}
             {proposed && (out > 0 || inn > 0) && (
               <g className="delta">
                 <rect x={cx - (out && inn ? 23 : 13)} y={cy + SEAT_RING + 9} width={out && inn ? 46 : 26} height={17} rx={8.5} />

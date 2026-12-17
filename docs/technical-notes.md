@@ -58,10 +58,31 @@ All routes under `/events/{eventId}`. State-changing requests carry `baseRevisio
 | Method | Route | Purpose |
 |---|---|---|
 | GET | `/` | revision, counts, venue, guests, waiting IDs |
-| PATCH | `/` | one command: `confirmGroup`, `lockGroup`, `unlockGroup`, `splitGroup` (needs `consentConfirmed: true`) |
+| PATCH | `/` | one command: `confirmGroup`, `lockGroup`, `unlockGroup`, `splitGroup` (needs `consentConfirmed: true`), `cancelGroup`, `updateTable` (`warmth`, `capacity`, `wheelchairSpaces`) |
 | POST | `/proposals` | solve + validate; ID only for a valid candidate |
 | POST | `/approvals` | conditional save of a stored proposal |
 | GET | `/handoff` | approved destinations only |
+| POST | `/imports/check` | `tablesCsv` + `guestsCsv` text; returns row-level problems or a summary. Never writes. |
+
+### Venue changes and settled guests
+
+`updateTable` changes the venue facts, not the chart. The event view then carries an
+`attention` list: tables whose approved occupants no longer meet a hard rule (warmth,
+places, wheelchair places), and whether any of them hold a promised (locked) place.
+Repair uses the normal proposal flow. A lock is never broken silently: when a promised
+group cannot stay, the explanation says so (`lockedNotWarm`, `lockedOverCapacity`) and
+offers `unlockGroups` only if a solve and the independent validator succeed on a copy
+with that lock released. The organiser confirms the group's agreement before the lock is
+released, then reviews and approves the resulting plan.
+
+### CSV import
+
+`backend/shaadios/csv_import.py` reads `tables.csv` and `guests.csv` (layout in the
+module docstring and `examples/csv/`). Each problem carries file, spreadsheet row (header
+is row 1), column, message and fix. A sheet with any problem produces no event. Clean
+sheets also pass the same whole-file checks as JSON imports. Loading an import into the
+store is a setup step (`scripts/import_csv.py … --seed`), so the API has no route that
+replaces a wedding.
 
 Errors: 400 unreadable JSON, 404 unknown event/proposal, 409 stale revision,
 422 invalid fields or contradictory input. A search with no solution is a 200 with

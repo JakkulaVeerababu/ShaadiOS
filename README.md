@@ -59,6 +59,9 @@ flowchart LR
 | Conflict | With the friends locked, no plan exists. The app says why ("T01 is the only table with room for … 12 people for 8 places") and offers a remedy it has already tested on a copy: "Can the cousins sit in pairs?" |
 | Consent | Splitting a group requires an explicit consent tick. Then: **4 moves, 388 unchanged**. |
 | Handoff | The usher view shows only approved destinations in a workable order. No drafts, rules or needs. |
+| Cancellation | "Cancel attendance…" (with confirmation) frees the party's places in the approved chart; the same repair flow then uses them. With the late family confirmed and the college friends cancelled: **4 moves instead of 6**. |
+| Venue change | Open a table and record what the venue team reports (heater failed, fewer places, table unusable). The chart is kept, affected guests are flagged on a banner and the map, and settled guests move only through an approved plan. T01's heater failing: "Dadi and companion are promised T01, which is no longer warm" plus a tested option to release that promise (2 moves to warm T02). |
+| CSV import | `scripts/import_csv.py tables.csv guests.csv` builds an event file; the app's "Check a guest list" panel checks sheets without saving. Problems are listed by file, row and column with a fix. Sample sheets in `examples/csv/` round-trip exactly to the demo wedding. |
 
 ## Run it locally
 
@@ -132,6 +135,10 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 | Six-move proposal | Conflict with a tested remedy | Usher view |
 |---|---|---|
 | ![](docs/screenshots/03-six-moves.png) | ![](docs/screenshots/05-conflict.png) | ![](docs/screenshots/08-usher.png) |
+
+| Heater fails at T01 | Tested release of a promise | CSV check by row |
+|---|---|---|
+| ![](docs/screenshots/10-heater-failed.png) | ![](docs/screenshots/11-release-offer.png) | ![](docs/screenshots/13-csv-check.png) |
 
 ## Limitations
 

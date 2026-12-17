@@ -58,6 +58,28 @@ def direct_checks(state: EventState) -> list[dict]:
                         "message": f"{need_wc} guests need wheelchair places; the venue has {have_wc}."})
 
     free, wc = _free_after_locks(state, groups)
+    tables = state.table_map()
+
+    # Promises that the venue can no longer keep (a heater failed, a table shrank).
+    for g in groups.values():
+        t = tables.get(g.locked_table or "")
+        if t and g.needs_warmth and t.warmth != "warm":
+            who = [guests[m].label.split(" (")[0] for m in g.members if guests[m].needsWarmth]
+            reasons.append({"kind": "lockedNotWarm", "groupId": g.id, "table": t.id,
+                            "groupIds": [g.id],
+                            "message": f"{title(g).split(' (')[0]} are promised {t.id}, which is no "
+                                       f"longer warm, and {' and '.join(who)} require"
+                                       f"{'s' if len(who) == 1 else ''} warmth."})
+    for tid in tables:
+        if free[tid] < 0 or wc[tid] < 0:
+            locked_here = [g for g in groups.values() if g.locked_table == tid]
+            n = sum(len(g.members) for g in locked_here)
+            what = (f"{n} promised guests for {tables[tid].capacity} places" if free[tid] < 0 else
+                    f"more wheelchair users than its {tables[tid].wheelchairSpaces} wheelchair places")
+            reasons.append({"kind": "lockedOverCapacity", "table": tid,
+                            "groupIds": [g.id for g in locked_here],
+                            "message": f"{tid} now has {what}. Some promised guests must move."})
+
     movable = [g for g in groups.values() if not g.locked_table]
     static = {g.id: eligible_tables(state, g) for g in movable}
     fits = {g.id: [t for t in static[g.id] if free[t] >= len(g.members) and wc[t] >= g.wheelchair]
@@ -65,9 +87,13 @@ def direct_checks(state: EventState) -> list[dict]:
 
     for g in movable:
         if not static[g.id]:
+            need = ("a warm table with a wheelchair place" if g.needs_warmth and g.wheelchair else
+                    "a warm table" if g.needs_warmth else
+                    f"{g.wheelchair} wheelchair place{'s' if g.wheelchair != 1 else ''} at one table"
+                    if g.wheelchair else f"a table for {len(g.members)}")
             reasons.append({"kind": "noEligibleTable", "groupId": g.id,
-                            "message": f"No table in the venue suits {title(g)}. "
-                                       "Check the warmth and wheelchair requirements."})
+                            "message": f"{title(g)} need {need}, and no table in the venue "
+                                       "offers that now. Check the venue details and requirements."})
         elif not fits[g.id]:
             open_tables = sorted((t for t in static[g.id] if free[t] > 0), key=lambda t: -free[t])
             msg = f"{title(g)} need {len(g.members)} places at one table."
@@ -118,6 +144,29 @@ def tested_remedies(state: EventState, reasons: list[dict], time_limit: float = 
         elif r["kind"] == "groupDoesNotFit":
             candidates.append(r["groupId"])
     out = []
+    for r in reasons:
+        if r["kind"] not in ("lockedNotWarm", "lockedOverCapacity"):
+            continue
+        trial = state.model_copy(deep=True)
+        ids = set(r["groupIds"])
+        for gst in trial.guests:
+            if gst.groupId in ids:
+                gst.locked = False
+        res = solve(trial, time_limit=time_limit)
+        if res.status not in ("OPTIMAL", "FEASIBLE") or not check_assignment(trial, res.assignments)["ok"]:
+            continue
+        names = " and ".join(group_title(g, [guests[m].label for m in groups[g].members],
+                                         state.groupNames).split(" (")[0] for g in r["groupIds"])
+        out.append({
+            "kind": "unlockGroups",
+            "groupIds": r["groupIds"],
+            "groupId": r["groupIds"][0],
+            "question": f"Can {names} move from {r['table']}?",
+            "outcome": f"Tested on a copy: releasing this promise gives a valid plan with {res.moves} "
+                       f"existing guest{'s' if res.moves != 1 else ''} moving. Nothing changes until "
+                       "you confirm.",
+            "movesIfApplied": res.moves,
+        })
     for gid in dict.fromkeys(candidates):
         g = groups[gid]
         if len(g.members) < 3 or g.locked_table:

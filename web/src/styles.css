@@ -382,3 +382,64 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .masthead .journey, .seg, .stats, .foot, .toast, .banner, .no-print { display: none !important; }
   .card { box-shadow: none; border-color: #ccc; }
 }
+
+/* ---------------------------------------------------------------- venue changes, cancellations, import */
+.banner.attention {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: start;
+  background: linear-gradient(135deg, #fff4ec, #fdebe2); border-color: #e9b9a1; color: #6b2c12;
+}
+.banner.attention ul { margin: 6px 0 0; padding-left: 18px; }
+.banner.attention li { margin: 2px 0; }
+.banner.attention .banner-icon {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: #c4552b; color: #fff; font-weight: 700;
+}
+.tbl .alert-ring { fill: none; stroke: #c4552b; stroke-width: 2; stroke-dasharray: 4 4; animation: spin-dash 6s linear infinite; }
+@keyframes spin-dash { to { stroke-dashoffset: -64; } }
+.tbl .alert-badge circle { fill: #c4552b; stroke: #fffaf2; stroke-width: 2; }
+.tbl .alert-badge text { fill: #fff; font: 700 12px/1 Inter Variable, Inter, sans-serif; }
+.tbl.closed .tbl-shape { opacity: .45; }
+.tbl.closed .tbl-id { text-decoration: line-through; }
+.seat.over { fill: #c4552b; stroke: #fff; }
+.venue-edit {
+  margin-top: 18px; padding: 16px; border-radius: 14px;
+  background: var(--ivory-2, #faf4e8); border: 1px dashed rgba(120, 90, 40, .25);
+}
+.venue-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 10px 0 12px; }
+.venue-fields label { display: grid; gap: 6px; font-size: 13px; color: var(--muted, #6f6150); }
+.venue-fields select, .venue-fields input {
+  font: inherit; color: var(--ink, #1f1a14); padding: 8px 10px; border-radius: 10px;
+  border: 1px solid rgba(120, 90, 40, .25); background: #fffdf8;
+}
+.venue-fields select:focus-visible, .venue-fields input:focus-visible { outline: 3px solid rgba(214, 156, 30, .45); outline-offset: 1px; }
+.btn-danger {
+  background: linear-gradient(180deg, #d0633a, #b4492a); color: #fff; border: 1px solid #9e3d21;
+  box-shadow: 0 8px 20px -10px rgba(180, 73, 42, .7);
+}
+.btn-danger:disabled { opacity: .45; box-shadow: none; }
+.danger-text { color: #a8441f; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.compare > div {
+  display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px;
+  background: #fffdf8; border: 1px solid rgba(120, 90, 40, .15);
+}
+.compare span { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6f6150); }
+.compare strong { font-family: "Fraunces Variable", Fraunces, serif; font-size: 22px; color: #9a3b1f; }
+.compare .better strong { color: #2f6b4a; }
+.card.import > summary, .card.table-list > summary { cursor: pointer; font-weight: 600; }
+.import-files { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 12px 0; }
+.import-files .file { display: grid; gap: 6px; font-size: 13px; color: var(--muted, #6f6150); }
+.import-files input[type="file"] { font: inherit; font-size: 13px; }
+.import-ok { padding: 12px 14px; border-radius: 12px; background: #eef6ef; border: 1px solid #b9d8c2; color: #24543a; }
+.import-bad { color: #8a3418; margin: 8px 0; }
+.problems { width: 100%; border-collapse: collapse; font-size: 13px; }
+.problems th, .problems td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(120, 90, 40, .12); vertical-align: top; }
+.problems th { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted, #6f6150); }
+@media (max-width: 520px) { .venue-fields { grid-template-columns: 1fr; } }
+.import-files input[type="file"]::file-selector-button {
+  font: 600 13px/1 Inter Variable, Inter, sans-serif; color: var(--ink);
+  padding: 9px 14px; margin-right: 10px; border-radius: 999px; cursor: pointer;
+  background: var(--paper); border: 1px solid var(--hair-2); box-shadow: 0 1px 0 rgba(30, 25, 18, .04);
+}
+.import-files input[type="file"]::file-selector-button:hover { background: var(--gold-wash); border-color: var(--gold-2); }
+.import-files input[type="file"] { color: var(--muted); }

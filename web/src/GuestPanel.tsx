@@ -10,6 +10,7 @@ interface Props {
   onSplit: (groupId: string) => void;
   busy: boolean;
   names?: Record<string, string>;
+  onCancelGroup?: (groupId: string) => void;
 }
 
 function initials(label: string) {
@@ -17,7 +18,7 @@ function initials(label: string) {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {} }: Props) {
+export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {}, onCancelGroup }: Props) {
   const [query, setQuery] = useState("");
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -128,6 +129,11 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
             {members.length > 2 && !locked && (
               <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => onSplit(selectedGroup)}>
                 Split group…
+              </button>
+            )}
+            {members.some((m) => m.confirmed) && onCancelGroup && (
+              <button type="button" className="btn btn-quiet danger-text" disabled={busy} onClick={() => onCancelGroup(selectedGroup)}>
+                Cancel attendance…
               </button>
             )}
           </div>

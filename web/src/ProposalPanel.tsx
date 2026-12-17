@@ -83,18 +83,26 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
 
       {p.status === "INFEASIBLE" && p.explanation && (
         <div className="explain">
-          <p className="muted">{before.waiting} guests are still waiting. Nothing has been changed.</p>
+          <p className="muted">
+            {before.waiting > 0
+              ? `${before.waiting} guest${before.waiting === 1 ? " is" : "s are"} still waiting. Nothing has been changed.`
+              : "Nothing has been changed; everyone keeps their approved seat for now."}
+          </p>
           <h3 className="section-title">Why no plan works</h3>
           <ul className="reasons">
             {p.explanation.reasons.map((r, i) => <li key={i}>{r.message}</li>)}
           </ul>
           {p.explanation.remedies.map((r) => (
-            <div key={r.groupId} className="remedy">
+            <div key={r.kind + r.groupId} className="remedy">
               <span className="kicker">Tested option</span>
               <p className="remedy-q">{r.question}</p>
+              <div className="compare" aria-label="Comparison">
+                <div><span>As the rules stand</span><strong>No plan</strong></div>
+                <div className="better"><span>If they agree</span><strong>{r.movesIfApplied} move{r.movesIfApplied === 1 ? "" : "s"}</strong></div>
+              </div>
               <p className="muted">{r.outcome}</p>
               <button type="button" className="btn btn-secondary" onClick={() => onRemedy(r)} disabled={busy}>
-                They agreed — split into pairs…
+                {r.kind === "splitGroup" ? "They agreed — split into pairs…" : "They agreed — release the promise…"}
               </button>
             </div>
           ))}

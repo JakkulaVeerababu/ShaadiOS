@@ -1,12 +1,70 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
+import { ConfirmDialog } from "./Dialogs";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
+import { ImportCheck } from "./ImportCheck";
 import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
 import { ProposalPanel } from "./ProposalPanel";
-import type { Command, EventView, Handoff, Proposal, Remedy } from "./types";
+import type { Command, EventView, Handoff, Proposal, Remedy, Table } from "./types";
 import { VenueMap } from "./VenueMap";
 
 type Notice = { tone: "ok" | "warn" | "bad"; text: string } | null;
+type Pending = {
+  kicker: string;
+  title: string;
+  body: string;
+  consent?: string;
+  confirmLabel: string;
+  tone?: "primary" | "danger";
+  action: () => Promise<void>;
+} | null;
+
+function commandText(c: Command, names: Record<string, string> | undefined, rev: number): string {
+  if (c.type === "updateTable") return `Venue change for ${c.tableId} saved as revision ${rev}. Find a plan to repair the chart.`;
+  const verb = { confirmGroup: "Confirmed", lockGroup: "Locked", unlockGroup: "Released the promise to",
+    splitGroup: "Split", cancelGroup: "Cancelled attendance for" }[c.type];
+  return `${verb} ${groupName(c.groupId, names)}. Saved as revision ${rev}.`;
+}
+
+function VenueEditor({ table, busy, onSave }: { table: Table; busy: boolean; onSave: (c: Partial<Table>) => void }) {
+  const [warmth, setWarmth] = useState(table.warmth);
+  const [capacity, setCapacity] = useState(table.capacity);
+  const [wheel, setWheel] = useState(table.wheelchairSpaces);
+  useEffect(() => { setWarmth(table.warmth); setCapacity(table.capacity); setWheel(table.wheelchairSpaces); }, [table]);
+  const diff: Partial<Table> = {};
+  if (warmth !== table.warmth) diff.warmth = warmth;
+  if (capacity !== table.capacity) diff.capacity = capacity;
+  if (wheel !== table.wheelchairSpaces) diff.wheelchairSpaces = wheel;
+  return (
+    <div className="venue-edit">
+      <span className="kicker">Venue team reports a change</span>
+      <div className="venue-fields">
+        <label>Warmth
+          <select value={warmth} onChange={(e) => setWarmth(e.target.value as Table["warmth"])}>
+            <option value="warm">Warm (heater working)</option>
+            <option value="sheltered">Sheltered</option>
+            <option value="draughty">Draughty</option>
+          </select>
+        </label>
+        <label>Usable places
+          <input type="number" min={0} max={30} value={capacity} onChange={(e) => setCapacity(Math.max(0, Number(e.target.value)))} />
+        </label>
+        <label>Wheelchair places
+          <input type="number" min={0} max={capacity} value={wheel} onChange={(e) => setWheel(Math.max(0, Number(e.target.value)))} />
+        </label>
+      </div>
+      <div className="row-actions">
+        <button type="button" className="btn btn-secondary btn-sm" disabled={busy || Object.keys(diff).length === 0} onClick={() => onSave(diff)}>
+          Record venue change…
+        </button>
+        <button type="button" className="btn btn-quiet btn-sm" disabled={busy || table.capacity === 0}
+          onClick={() => onSave({ capacity: 0, wheelchairSpaces: 0 })}>
+          Table unusable…
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function useNarrow() {
   const q = "(max-width: 900px)";
@@ -36,6 +94,7 @@ export default function App() {
   const [announce, setAnnounce] = useState("");
   const narrow = useNarrow();
   const [mapOpen, setMapOpen] = useState(true);
+  const [pending, setPending] = useState<Pending>(null);
 
   const say = (n: Notice) => {
     setNotice(n);
@@ -108,8 +167,7 @@ export default function App() {
       const next = await api.command(ev.revision, c);
       setEv(next);
       setProposal(null);
-      const verb = { confirmGroup: "Confirmed", lockGroup: "Locked", unlockGroup: "Unlocked", splitGroup: "Split" }[c.type];
-      say({ tone: "ok", text: `${verb} ${groupName(c.groupId, ev.groupNames)}. Saved as revision ${next.revision}.` });
+      say({ tone: "ok", text: commandText(c, ev.groupNames, next.revision) });
     } catch (err) {
       handleError(err);
     } finally {
@@ -133,6 +191,72 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  };
+
+  /** Release promises the organiser has agreed to, then show the plan straight away. */
+  const releaseAndReplan = async (groupIds: string[]) => {
+    if (!ev) return;
+    setBusy("saving");
+    try {
+      let current = ev;
+      for (const gid of groupIds) current = await api.command(current.revision, { type: "unlockGroup", groupId: gid });
+      setEv(current);
+      setBusy("solving");
+      const p = await api.propose(current.revision);
+      setProposal(p);
+      say({ tone: "ok", text: `Released the promise to ${groupIds.map((g) => groupName(g, ev.groupNames)).join(" and ")} (revision ${current.revision}). Review the new plan before approving.` });
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onRemedy = (r: Remedy) => {
+    if (r.kind === "splitGroup" && r.parts) {
+      setSplit({ groupId: r.groupId, parts: r.parts });
+      return;
+    }
+    const ids = r.groupIds ?? [r.groupId];
+    const names = ids.map((g) => groupName(g, ev?.groupNames)).join(" and ");
+    setPending({
+      kicker: "Breaks a promise — needs their agreement",
+      title: `Let ${names} move?`,
+      body: `${r.outcome} Their lock is released first; no one moves until you approve a plan.`,
+      consent: `${names} have agreed to move to another table.`,
+      confirmLabel: "Release and recalculate",
+      action: () => releaseAndReplan(ids),
+    });
+  };
+
+  const askCancel = (groupId: string) => {
+    if (!ev) return;
+    const n = ev.guests.filter((g) => g.groupId === groupId && g.confirmed).length;
+    setPending({
+      kicker: "Attendance change",
+      title: `Cancel ${groupName(groupId, ev.groupNames)}?`,
+      body: `${n} ${n === 1 ? "person leaves" : "people leave"} the confirmed list and ${n === 1 ? "their place is" : "their places are"} freed in the approved chart. Others stay where they are; find a plan to use the space.`,
+      consent: "The family has told us they are not coming.",
+      confirmLabel: "Cancel attendance",
+      tone: "danger",
+      action: () => runCommand({ type: "cancelGroup", groupId }),
+    });
+  };
+
+  const askVenue = (t: Table, change: Partial<Table>) => {
+    const parts = [
+      change.warmth && `warmth becomes ${WARMTH_LABEL[change.warmth].toLowerCase()}`,
+      change.capacity !== undefined && `${change.capacity} usable places`,
+      change.wheelchairSpaces !== undefined && `${change.wheelchairSpaces} wheelchair place${change.wheelchairSpaces === 1 ? "" : "s"}`,
+    ].filter(Boolean);
+    setPending({
+      kicker: "Venue change",
+      title: change.capacity === 0 ? `Mark ${t.id} as unusable?` : `Update ${t.id}?`,
+      body: `${t.id}: ${parts.join(", ")}. The approved chart stays as it is; anyone whose seat no longer meets their needs is flagged, and settled guests are only moved by a plan you approve.`,
+      consent: "The venue team has confirmed this change.",
+      confirmLabel: "Save venue change",
+      action: () => runCommand({ type: "updateTable", tableId: t.id, ...change }),
+    });
   };
 
   const approve = async () => {
@@ -252,6 +376,25 @@ export default function App() {
           </button>
         </div>
       )}
+      {view === "plan" && (ev.attention?.length ?? 0) > 0 && (
+        <div className="banner attention" role="alert">
+          <span className="banner-icon" aria-hidden="true">!</span>
+          <div>
+            <strong>The approved chart no longer fits the venue.</strong>
+            <ul>
+              {ev.attention!.map((a, i) => (
+                <li key={i}>
+                  {a.message}{a.locked ? " Includes guests promised this table." : ""}{" "}
+                  <button type="button" className="linkish" onClick={() => setSelectedTable(a.table)}>Open {a.table}</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {!proposal && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={findPlan} disabled={!!busy}>Find a plan</button>
+          )}
+        </div>
+      )}
       {notice && notice.tone !== "ok" && stale === null && <div className={`banner ${notice.tone}`} role="alert">{notice.text}</div>}
       {notice?.tone === "ok" && (
         <div className="toast" role="status">
@@ -316,7 +459,9 @@ export default function App() {
                 </div>
               </div>
               <p className="hall-hint">
-                {ev.counts.waiting > 0
+                {(ev.attention?.length ?? 0) > 0
+                  ? "A venue change affects seated guests. Find the smallest change that fixes it."
+                  : ev.counts.waiting > 0
                   ? `${ev.counts.waiting} confirmed guest${ev.counts.waiting === 1 ? " is" : "s are"} waiting for a table. Find the smallest change that seats everyone.`
                   : hasPending
                     ? "Confirm the pending RSVP to begin."
@@ -336,6 +481,7 @@ export default function App() {
                   selected={selectedTable}
                   onSelect={setSelectedTable}
                   highlightOnlyChanged={onlyChanged}
+                  alerts={new Set((ev.attention ?? []).map((a) => a.table))}
                 />
               </details>
               <ul className="legend" aria-label="Legend">
@@ -381,6 +527,7 @@ export default function App() {
                     </li>
                   ))}
                 </ul>
+                <VenueEditor table={tableInfo} busy={!!busy} onSave={(c) => askVenue(tableInfo, c)} />
               </section>
             )}
 
@@ -404,6 +551,7 @@ export default function App() {
                 </tbody>
               </table>
             </details>
+            <ImportCheck />
           </div>
 
           <aside className="col-side">
@@ -416,7 +564,7 @@ export default function App() {
                 onDiscard={() => { setProposal(null); say({ tone: "ok", text: "Proposal discarded. The approved chart is unchanged." }); }}
                 onReviewRules={() => { const el = document.getElementById("rules"); el?.scrollIntoView({ behavior: "smooth" }); el?.focus(); }}
                 onRetry={findPlan}
-                onRemedy={(r: Remedy) => setSplit({ groupId: r.groupId, parts: r.parts })}
+                onRemedy={onRemedy}
               />
             ) : (
               <section className="card intro">
@@ -438,6 +586,7 @@ export default function App() {
               onSplit={(gid) => setSplit({ groupId: gid, parts: pairParts(ev.guests.filter((g) => g.groupId === gid).map((g) => g.id)) })}
               busy={!!busy}
               names={ev.groupNames}
+              onCancelGroup={askCancel}
             />
           </aside>
         </main>
@@ -456,6 +605,19 @@ export default function App() {
             await runCommand({ type: "splitGroup", groupId: s.groupId, parts: s.parts, consentConfirmed: true });
           }}
         />
+      )}
+      {pending && (
+        <ConfirmDialog
+          kicker={pending.kicker}
+          title={pending.title}
+          consent={pending.consent}
+          confirmLabel={pending.confirmLabel}
+          tone={pending.tone}
+          onCancel={() => setPending(null)}
+          onConfirm={async () => { const p = pending; setPending(null); await p.action(); }}
+        >
+          <p className="muted">{pending.body}</p>
+        </ConfirmDialog>
       )}
       <footer className="foot">
         <span>Fictional demo wedding · local build · storage: {ev?.storage ?? "unknown"}</span>

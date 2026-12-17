@@ -8,10 +8,10 @@ from collections import Counter
 from pydantic import ValidationError
 
 from .explain import explain
-from .model import (ApprovalRequest, ConfirmGroup, EventFile, EventState, LockGroup,
+from .model import (ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
                     PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
                     check_event_file, check_groups_and_pairs, state_from_file)
-from .moves import build_moves
+from .moves import build_moves, group_name
 from .solver import solve
 from .storage import ConflictError, get_store
 from .validator import check_assignment
@@ -109,6 +109,7 @@ def view(state: EventState) -> dict:
         "approvedRevision": state.approvedRevision,
         "storage": storage_label(),
         "groupNames": state.groupNames,
+        "attention": attention(state),
     }
 
 
@@ -128,14 +129,29 @@ def apply_command(event_id: str, body: dict) -> dict:
     if req.baseRevision != state.revision:
         raise _stale(state, req.baseRevision)
     cmd = req.command
+    new = state.model_copy(deep=True)
+    if isinstance(cmd, UpdateTable):
+        _update_table(new, cmd)
+        new.revision = state.revision + 1
+        _save(new, state.revision)
+        return view(new)
+
     members = [g for g in state.guests if g.groupId == cmd.groupId]
     if not members:
         raise ApiError(404, "groupNotFound", f"No group {cmd.groupId}.")
-    new = state.model_copy(deep=True)
     new_members = [g for g in new.guests if g.groupId == cmd.groupId]
     confirmed = new.confirmed_set()
 
-    if isinstance(cmd, ConfirmGroup):
+    if isinstance(cmd, CancelGroup):
+        ids = {g.id for g in new_members}
+        if not ids & confirmed:
+            raise ApiError(422, "notConfirmed", f"{group_name(cmd.groupId, new.groupNames)} is not confirmed.")
+        new.confirmedIds = [i for i in new.confirmedIds if i not in ids]
+        for i in ids:
+            new.assignments.pop(i, None)
+        for g in new_members:
+            g.locked = False
+    elif isinstance(cmd, ConfirmGroup):
         added = [g.id for g in new_members if g.id not in confirmed]
         if not added:
             raise ApiError(422, "alreadyConfirmed", f"Group {cmd.groupId} is already confirmed.")
@@ -176,6 +192,80 @@ def apply_command(event_id: str, body: dict) -> dict:
     new.revision = state.revision + 1
     _save(new, state.revision)
     return view(new)
+
+
+def _update_table(state: EventState, cmd: UpdateTable) -> None:
+    table = state.table_map().get(cmd.tableId)
+    if table is None:
+        raise ApiError(404, "tableNotFound", f"No table {cmd.tableId}.")
+    if cmd.warmth is None and cmd.capacity is None and cmd.wheelchairSpaces is None:
+        raise ApiError(422, "noChange", "Say what changed: warmth, capacity or wheelchair places.")
+    for t in state.tables:
+        if t.id == cmd.tableId:
+            if cmd.warmth is not None:
+                t.warmth = cmd.warmth
+            if cmd.capacity is not None:
+                t.capacity = cmd.capacity
+            if cmd.wheelchairSpaces is not None:
+                t.wheelchairSpaces = cmd.wheelchairSpaces
+            if t.wheelchairSpaces > t.capacity:
+                raise ApiError(422, "invalidTable", "Wheelchair places cannot exceed the table's places.",
+                               [{"record": f"table {t.id}", "fix": "Lower the wheelchair places."}])
+
+
+def attention(state: EventState) -> list[dict]:
+    """Guests whose approved seat no longer meets a hard rule, e.g. after a heater fails."""
+    guests = state.guest_map()
+    tables = state.table_map()
+    out: list[dict] = []
+    seated_by_table: dict[str, list[str]] = {}
+    for gid, tid in state.assignments.items():
+        seated_by_table.setdefault(tid, []).append(gid)
+    for tid, ids in seated_by_table.items():
+        t = tables.get(tid)
+        if t is None:
+            continue
+        warm_fail = [i for i in ids if guests[i].needsWarmth and t.warmth != "warm"]
+        if warm_fail:
+            out.append({"table": tid, "kind": "warmth", "guestIds": warm_fail,
+                        "locked": any(guests[i].locked for i in warm_fail),
+                        "message": f"{tid} is no longer warm, but {_names(guests, warm_fail)} "
+                                   f"require{'s' if len(warm_fail) == 1 else ''} warmth."})
+        if len(ids) > t.capacity:
+            out.append({"table": tid, "kind": "capacity", "guestIds": ids,
+                        "locked": any(guests[i].locked for i in ids),
+                        "message": f"{tid} now has {t.capacity} places for {len(ids)} seated guests."})
+        wc = [i for i in ids if guests[i].needsWheelchair]
+        if len(wc) > t.wheelchairSpaces:
+            out.append({"table": tid, "kind": "wheelchair", "guestIds": wc,
+                        "locked": any(guests[i].locked for i in wc),
+                        "message": f"{tid} now has {t.wheelchairSpaces} wheelchair places for {len(wc)}."})
+    return out
+
+
+def _names(guests, ids: list[str]) -> str:
+    labels = [guests[i].label.split(" (")[0] for i in ids]
+    return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + f" and {labels[-1]}"
+
+
+def check_import(event_id: str, body: dict) -> dict:
+    """Check two CSV sheets and report problems row by row. Never writes anything."""
+    from .csv_import import parse
+    tables_csv, guests_csv = body.get("tablesCsv"), body.get("guestsCsv")
+    if not isinstance(tables_csv, str) or not isinstance(guests_csv, str):
+        raise ApiError(422, "invalidFields", "Send tablesCsv and guestsCsv as text.")
+    if len(tables_csv) + len(guests_csv) > 300_000:
+        raise ApiError(422, "tooLarge", "The sheets are larger than this prototype accepts (300 KB).")
+    result = parse(tables_csv, guests_csv, event_id=event_id)
+    out = {"ok": result["ok"], "problems": result["problems"][:200],
+           "problemCount": len(result["problems"]), "saved": False}
+    if result["ok"]:
+        ev = result["event"]
+        out["summary"] = {"tables": len(ev["tables"]), "places": sum(t["capacity"] for t in ev["tables"]),
+                          "guests": len(ev["guests"]), "groups": len({g["groupId"] for g in ev["guests"]}),
+                          "seated": sum(1 for g in ev["guests"] if g["initialTable"]),
+                          "waiting": len(ev["lateGuestIds"]), "separations": len(ev["separatePairs"])}
+    return out
 
 
 def create_proposal(event_id: str, body: dict) -> dict:

@@ -1,7 +1,10 @@
-import type { Command, EventView, Handoff, Proposal } from "./types";
+import type { Command, EventView, Handoff, ImportCheck, Proposal } from "./types";
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://127.0.0.1:3000";
-export const EVENT_ID = (import.meta.env.VITE_EVENT_ID as string | undefined) ?? "winter-wedding-demo";
+// ?event=ID opens another wedding held by the same local service.
+const fromUrl = typeof location !== "undefined" ? new URLSearchParams(location.search).get("event") : null;
+export const EVENT_ID = (fromUrl && /^[A-Za-z0-9_-]{1,64}$/.test(fromUrl) ? fromUrl : null)
+  ?? (import.meta.env.VITE_EVENT_ID as string | undefined) ?? "winter-wedding-demo";
 
 export class ApiError extends Error {
   constructor(
@@ -40,4 +43,6 @@ export const api = {
   approve: (baseRevision: number, proposalId: string) =>
     request<EventView>("POST", "/approvals", { baseRevision, proposalId }),
   handoff: () => request<Handoff>("GET", "/handoff"),
+  checkImport: (tablesCsv: string, guestsCsv: string) =>
+    request<ImportCheck>("POST", "/imports/check", { tablesCsv, guestsCsv }),
 };

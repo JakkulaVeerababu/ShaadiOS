@@ -54,14 +54,25 @@ def build_moves(state: EventState, candidate: dict[str, str]) -> list[dict]:
     arriving: dict[str, list[str]] = defaultdict(list)
     for it in items:
         arriving[it["to"]].append(it["groupId"])
+    seated_at: dict[str, int] = defaultdict(int)
+    for tid in state.assignments.values():
+        seated_at[tid] += 1
     for it in items:
+        src = tables.get(it["from"]) if it["from"] else None
+        warm_need = [guests[i].label.split(" (")[0] for i in it["guestIds"] if guests[i].needsWarmth]
         if it["firstAssignment"]:
             it["reason"] = "First assignment for a newly confirmed party."
+        elif src and warm_need and src.warmth != "warm":
+            it["reason"] = (f"{src.id} is no longer warm and {' and '.join(warm_need)} "
+                            f"require{'s' if len(warm_need) == 1 else ''} warmth; {it['to']} is warm.")
+        elif src and seated_at[src.id] > src.capacity:
+            it["reason"] = (f"{src.id} now has {src.capacity} usable place{'s' if src.capacity != 1 else ''}"
+                            f" for {seated_at[src.id]} seated guests.")
         else:
             incoming = [g for g in arriving.get(it["from"], []) if g != it["groupId"]]
             it["reason"] = (f"Frees {it['count']} place{'s' if it['count'] != 1 else ''} at "
-                            f"{it['from']} for {' and '.join(g.replace('-', ' ').title() for g in incoming)}." if incoming
-                            else f"Moves to {it['to']}.")
+                            f"{it['from']} for {' and '.join(group_name(g, state.groupNames) for g in incoming)}."
+                            if incoming else f"Moves to {it['to']}.")
 
     # Simulate occupancy and order moves so each destination has room first.
     occupancy: dict[str, int] = defaultdict(int)

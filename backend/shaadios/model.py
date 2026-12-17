@@ -102,8 +102,24 @@ class SplitGroup(Strict):
     consentConfirmed: bool = False
 
 
+class CancelGroup(Strict):
+    """Attendance withdrawn: the party leaves the confirmed list and frees its places."""
+    type: Literal["cancelGroup"]
+    groupId: str
+
+
+class UpdateTable(Strict):
+    """The venue team reports a change, e.g. a heater failing or a table becoming unusable."""
+    type: Literal["updateTable"]
+    tableId: str
+    warmth: Optional[Warmth] = None
+    capacity: Optional[int] = Field(default=None, ge=0, le=30)
+    wheelchairSpaces: Optional[int] = Field(default=None, ge=0, le=30)
+
+
 Command = Annotated[
-    Union[ConfirmGroup, LockGroup, UnlockGroup, SplitGroup], Field(discriminator="type")
+    Union[ConfirmGroup, LockGroup, UnlockGroup, SplitGroup, CancelGroup, UpdateTable],
+    Field(discriminator="type"),
 ]
 
 

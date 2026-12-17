@@ -21,6 +21,7 @@ ROUTES = [
     ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/proposals/?$"), "POST /events/{id}/proposals", service.create_proposal, True),
     ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/approvals/?$"), "POST /events/{id}/approvals", service.approve, True),
     ("GET", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/handoff/?$"), "GET /events/{id}/handoff", service.handoff, False),
+    ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/imports/check/?$"), "POST /events/{id}/imports/check", service.check_import, True),
 ]
 
 

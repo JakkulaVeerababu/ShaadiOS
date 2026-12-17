@@ -44,6 +44,7 @@ export interface EventView {
   alreadyApplied?: boolean;
   storage?: string;
   groupNames?: Record<string, string>;
+  attention?: Attention[];
 }
 
 export interface Move {
@@ -61,9 +62,10 @@ export interface Move {
 }
 
 export interface Remedy {
-  kind: "splitGroup";
+  kind: "splitGroup" | "unlockGroups";
   groupId: string;
-  parts: string[][];
+  groupIds?: string[];
+  parts?: string[][];
   question: string;
   outcome: string;
   movesIfApplied: number;
@@ -112,4 +114,30 @@ export type Command =
   | { type: "confirmGroup"; groupId: string }
   | { type: "lockGroup"; groupId: string }
   | { type: "unlockGroup"; groupId: string }
-  | { type: "splitGroup"; groupId: string; parts: string[][]; consentConfirmed: boolean };
+  | { type: "splitGroup"; groupId: string; parts: string[][]; consentConfirmed: boolean }
+  | { type: "cancelGroup"; groupId: string }
+  | { type: "updateTable"; tableId: string; warmth?: Table["warmth"]; capacity?: number; wheelchairSpaces?: number };
+
+export interface Attention {
+  table: string;
+  kind: "warmth" | "capacity" | "wheelchair";
+  guestIds: string[];
+  locked: boolean;
+  message: string;
+}
+
+export interface ImportProblem {
+  file: string;
+  row: number | null;
+  column: string | null;
+  message: string;
+  fix: string;
+}
+
+export interface ImportCheck {
+  ok: boolean;
+  saved: false;
+  problems: ImportProblem[];
+  problemCount: number;
+  summary?: { tables: number; places: number; guests: number; groups: number; seated: number; waiting: number; separations: number };
+}
