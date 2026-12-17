@@ -1,0 +1,34 @@
+# Local secrets and AWS configuration
+.env
+.env.*
+!.env.example
+.aws/
+.aws-sam/
+samconfig.toml
+*.pem
+*.key
+
+# Private wedding data
+data/private/
+uploads/
+guest-list*.csv
+guest_list*.csv
+guests*.csv
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Frontend
+node_modules/
+dist/
+coverage/
+
+# Local files
+*.log
+.DS_Store
+Thumbs.db
