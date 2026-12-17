@@ -118,8 +118,40 @@ class UpdateTable(Strict):
     wheelchairSpaces: Optional[int] = Field(default=None, ge=0, le=30)
 
 
+class UpdateGuest(Strict):
+    """A practical need volunteered by the family, or a corrected name. No reasons are stored."""
+    type: Literal["updateGuest"]
+    guestId: str
+    label: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    needsWarmth: Optional[bool] = None
+    needsWheelchair: Optional[bool] = None
+    prefersWarmth: Optional[bool] = None
+
+
+class AddGuest(Strict):
+    """A confirmed walk-in: joins an existing party or forms a new one, and waits for a table."""
+    type: Literal["addGuest"]
+    label: str = Field(min_length=1, max_length=120)
+    groupId: Optional[str] = Field(default=None, max_length=64)
+    newGroupName: Optional[str] = Field(default=None, min_length=1, max_length=60)
+    needsWarmth: bool = False
+    needsWheelchair: bool = False
+    prefersWarmth: bool = False
+
+
+class AddSeparation(Strict):
+    type: Literal["addSeparation"]
+    guestIds: list[str] = Field(min_length=2, max_length=2)
+
+
+class RemoveSeparation(Strict):
+    type: Literal["removeSeparation"]
+    guestIds: list[str] = Field(min_length=2, max_length=2)
+
+
 Command = Annotated[
-    Union[ConfirmGroup, LockGroup, UnlockGroup, SplitGroup, CancelGroup, UpdateTable],
+    Union[ConfirmGroup, LockGroup, UnlockGroup, SplitGroup, CancelGroup, UpdateTable,
+          UpdateGuest, AddGuest, AddSeparation, RemoveSeparation],
     Field(discriminator="type"),
 ]
 

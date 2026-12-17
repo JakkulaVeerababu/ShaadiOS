@@ -76,9 +76,19 @@ def direct_checks(state: EventState) -> list[dict]:
             n = sum(len(g.members) for g in locked_here)
             what = (f"{n} promised guests for {tables[tid].capacity} places" if free[tid] < 0 else
                     f"more wheelchair users than its {tables[tid].wheelchairSpaces} wheelchair places")
+            if free[tid] >= 0:  # only wheelchair places are short: release just those parties
+                locked_here = [g for g in locked_here if g.wheelchair] or locked_here
             reasons.append({"kind": "lockedOverCapacity", "table": tid,
                             "groupIds": [g.id for g in locked_here],
                             "message": f"{tid} now has {what}. Some promised guests must move."})
+
+    most_wc = max((t.wheelchairSpaces for t in state.tables), default=0)
+    for g in groups.values():
+        if g.locked_table and g.wheelchair > most_wc:
+            reasons.append({"kind": "noEligibleTable", "groupId": g.id,
+                            "message": f"{title(g)} need {g.wheelchair} wheelchair places at one table; "
+                                       f"the most any table offers is {most_wc}. They would need to sit "
+                                       "in smaller parties, or the venue team could add a place."})
 
     movable = [g for g in groups.values() if not g.locked_table]
     static = {g.id: eligible_tables(state, g) for g in movable}

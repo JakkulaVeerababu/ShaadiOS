@@ -38,6 +38,7 @@ export interface EventView {
   tables: Table[];
   guests: Guest[];
   separationCount: number;
+  separatePairs?: string[][];
   waitingIds: string[];
   lastApprovalId: string | null;
   approvedRevision: number | null;
@@ -118,7 +119,11 @@ export type Command =
   | { type: "unlockGroup"; groupId: string }
   | { type: "splitGroup"; groupId: string; parts: string[][]; consentConfirmed: boolean }
   | { type: "cancelGroup"; groupId: string }
-  | { type: "updateTable"; tableId: string; warmth?: Table["warmth"]; capacity?: number; wheelchairSpaces?: number };
+  | { type: "updateTable"; tableId: string; warmth?: Table["warmth"]; capacity?: number; wheelchairSpaces?: number }
+  | { type: "updateGuest"; guestId: string; label?: string; needsWarmth?: boolean; needsWheelchair?: boolean; prefersWarmth?: boolean }
+  | { type: "addGuest"; label: string; groupId?: string; newGroupName?: string; needsWarmth?: boolean; needsWheelchair?: boolean; prefersWarmth?: boolean }
+  | { type: "addSeparation"; guestIds: string[] }
+  | { type: "removeSeparation"; guestIds: string[] };
 
 export interface Attention {
   table: string;
@@ -146,7 +151,7 @@ export interface ImportCheck {
 
 export interface HistoryEntry {
   revision: number;
-  kind: "seed" | "confirm" | "lock" | "unlock" | "split" | "cancel" | "venue" | "approve";
+  kind: "seed" | "confirm" | "lock" | "unlock" | "split" | "cancel" | "venue" | "approve" | "guest" | "addGuest" | "separation";
   text: string;
   at: string;
   table?: string;

@@ -58,7 +58,7 @@ All routes under `/events/{eventId}`. State-changing requests carry `baseRevisio
 | Method | Route | Purpose |
 |---|---|---|
 | GET | `/` | revision, counts, venue, guests, waiting IDs |
-| PATCH | `/` | one command: `confirmGroup`, `lockGroup`, `unlockGroup`, `splitGroup` (needs `consentConfirmed: true`), `cancelGroup`, `updateTable` (`warmth`, `capacity`, `wheelchairSpaces`) |
+| PATCH | `/` | one command: `confirmGroup`, `lockGroup`, `unlockGroup`, `splitGroup` (needs `consentConfirmed: true`), `cancelGroup`, `updateTable` (`warmth`, `capacity`, `wheelchairSpaces`), `updateGuest` (`needsWarmth`, `needsWheelchair`, `prefersWarmth`, `label`), `addGuest` (`label` plus `groupId` or `newGroupName`), `addSeparation` / `removeSeparation` (`guestIds`: two IDs) |
 | POST | `/proposals` | solve + validate; ID only for a valid candidate |
 | POST | `/approvals` | conditional save of a stored proposal |
 | GET | `/handoff` | approved destinations only |

@@ -1,0 +1,117 @@
+{
+  "eventId": "winter-400",
+  "revision": 1,
+  "before": {
+    "seated": 392,
+    "locked": 386,
+    "vacancies": 8
+  },
+  "scenarios": [
+    {
+      "name": "keep-cousins-together",
+      "overrides": [],
+      "result": "OPTIMAL",
+      "minimumMoves": 6,
+      "optimalTablePlans": 1,
+      "unchangedExistingGuests": 386,
+      "seated": 400,
+      "exampleChanges": [
+        {
+          "guestIds": [ "G013", "G014" ],
+          "table": "T03"
+        },
+        {
+          "guestIds": [ "G003", "G004", "G005", "G006" ],
+          "table": "T02"
+        },
+        {
+          "guestIds": [ "G393", "G394", "G395", "G396", "G397", "G398", "G399", "G400" ],
+          "table": "T01"
+        }
+      ]
+    },
+    {
+      "name": "two-pairs-with-consent",
+      "overrides": [
+        {
+          "guestIds": [ "G003", "G004" ],
+          "groupId": "COUSINS-A"
+        },
+        {
+          "guestIds": [ "G005", "G006" ],
+          "groupId": "COUSINS-B"
+        }
+      ],
+      "result": "OPTIMAL",
+      "minimumMoves": 4,
+      "optimalTablePlans": 2,
+      "unchangedExistingGuests": 388,
+      "seated": 400,
+      "exampleChanges": [
+        {
+          "guestIds": [ "G003", "G004" ],
+          "table": "T02"
+        },
+        {
+          "guestIds": [ "G005", "G006" ],
+          "table": "T03"
+        },
+        {
+          "guestIds": [ "G393", "G394", "G395", "G396", "G397", "G398", "G399", "G400" ],
+          "table": "T01"
+        }
+      ]
+    },
+    {
+      "name": "pair-seated-and-cousins-together",
+      "overrides": [
+        {
+          "guestIds": [ "G013", "G014" ],
+          "locked": true
+        }
+      ],
+      "result": "INFEASIBLE",
+      "minimumMoves": null,
+      "optimalTablePlans": 0,
+      "unchangedExistingGuests": null,
+      "seated": null,
+      "exampleChanges": []
+    },
+    {
+      "name": "pair-seated-and-cousins-in-pairs",
+      "overrides": [
+        {
+          "guestIds": [ "G013", "G014" ],
+          "locked": true
+        },
+        {
+          "guestIds": [ "G003", "G004" ],
+          "groupId": "COUSINS-A"
+        },
+        {
+          "guestIds": [ "G005", "G006" ],
+          "groupId": "COUSINS-B"
+        }
+      ],
+      "result": "OPTIMAL",
+      "minimumMoves": 4,
+      "optimalTablePlans": 2,
+      "unchangedExistingGuests": 388,
+      "seated": 400,
+      "exampleChanges": [
+        {
+          "guestIds": [ "G003", "G004" ],
+          "table": "T02"
+        },
+        {
+          "guestIds": [ "G005", "G006" ],
+          "table": "T03"
+        },
+        {
+          "guestIds": [ "G393", "G394", "G395", "G396", "G397", "G398", "G399", "G400" ],
+          "table": "T01"
+        }
+      ]
+    }
+  ]
+}

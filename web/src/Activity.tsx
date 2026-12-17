@@ -3,6 +3,7 @@ import type { HistoryEntry } from "./types";
 
 const ICON: Record<HistoryEntry["kind"], string> = {
   seed: "◆", confirm: "+", lock: "🔒", unlock: "↺", split: "⑂", cancel: "−", venue: "!", approve: "✓",
+  guest: "✎", addGuest: "+", separation: "↔",
 };
 
 export function ago(iso: string, now: number): string {

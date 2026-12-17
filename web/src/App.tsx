@@ -24,6 +24,10 @@ type Pending = {
 
 function commandText(c: Command, names: Record<string, string> | undefined, rev: number): string {
   if (c.type === "updateTable") return `Venue change for ${c.tableId} saved as revision ${rev}. Find a plan to repair the chart.`;
+  if (c.type === "updateGuest") return `Seating needs saved as revision ${rev}. Anyone whose seat no longer fits is flagged.`;
+  if (c.type === "addGuest") return `${c.label} added and waiting for a table (revision ${rev}). Find a plan to seat them.`;
+  if (c.type === "addSeparation") return `Sit-apart rule saved as revision ${rev}.`;
+  if (c.type === "removeSeparation") return `Sit-apart rule removed (revision ${rev}).`;
   const verb = { confirmGroup: "Confirmed", lockGroup: "Locked", unlockGroup: "Released the promise to",
     splitGroup: "Split", cancelGroup: "Cancelled attendance for" }[c.type];
   return `${verb} ${groupName(c.groupId, names)}. Saved as revision ${rev}.`;
@@ -578,7 +582,7 @@ export default function App() {
               </div>
               <p className="hall-hint">
                 {(ev.attention?.length ?? 0) > 0
-                  ? "A venue change affects seated guests. Find the smallest change that fixes it."
+                  ? "Some seated guests no longer fit their table. Find the smallest change that fixes it."
                   : ev.counts.waiting > 0
                   ? `${ev.counts.waiting} confirmed guest${ev.counts.waiting === 1 ? " is" : "s are"} waiting for a table. Find the smallest change that seats everyone.`
                   : hasPending
@@ -725,6 +729,7 @@ export default function App() {
               busy={!!busy}
               names={ev.groupNames}
               onCancelGroup={askCancel}
+              pairs={ev.separatePairs ?? []}
             />
             <Activity history={ev.history ?? []} current={ev.revision} />
           </aside>

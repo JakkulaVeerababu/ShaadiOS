@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pydantic import ValidationError
 
 from .explain import explain
-from .model import (ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
+from .model import (AddGuest, AddSeparation, Guest, RemoveSeparation, UpdateGuest,
+                    ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
                     PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
                     check_event_file, check_groups_and_pairs, state_from_file)
 from .moves import build_moves, group_name
@@ -120,6 +121,7 @@ def view(state: EventState) -> dict:
                     "confirmed": g.id in confirmed,
                     "table": state.assignments.get(g.id)} for g in state.guests],
         "separationCount": len(state.separatePairs),
+        "separatePairs": state.separatePairs,
         "waitingIds": state.waiting_ids(),
         "lastApprovalId": state.lastApprovalId,
         "approvedRevision": state.approvedRevision,
@@ -155,6 +157,16 @@ def apply_command(event_id: str, body: dict) -> dict:
                 f"{t.capacity} usable places" if cmd.capacity is not None else None,
                 f"{t.wheelchairSpaces} wheelchair places" if cmd.wheelchairSpaces is not None else None]
         _log(new, "venue", f"Venue change at {t.id}: {', '.join(b for b in bits if b)}.", table=t.id)
+        _save(new, state.revision)
+        return view(new)
+
+    if isinstance(cmd, (UpdateGuest, AddGuest, AddSeparation, RemoveSeparation)):
+        new.revision = state.revision + 1
+        _guest_command(new, cmd)
+        issues = check_groups_and_pairs(new.guests, new.separatePairs, new.assignments)
+        if issues:
+            raise ApiError(422, "contradictoryInput", "That change would contradict existing rules.", issues)
+        new.revision = state.revision + 1
         _save(new, state.revision)
         return view(new)
 
@@ -229,6 +241,65 @@ def apply_command(event_id: str, body: dict) -> dict:
     return view(new)
 
 
+def _guest_command(state: EventState, cmd) -> None:
+    guests = state.guest_map()
+    if isinstance(cmd, UpdateGuest):
+        g = guests.get(cmd.guestId)
+        if g is None:
+            raise ApiError(404, "guestNotFound", f"No guest {cmd.guestId}.")
+        changes = {k: v for k, v in cmd.model_dump(exclude={"type", "guestId"}).items()
+                   if v is not None and getattr(g, k) != v}
+        if not changes:
+            raise ApiError(422, "noChange", "Nothing changed for this guest.")
+        for k, v in changes.items():
+            setattr(g, k, v)
+        if g.needsWarmth:
+            g.prefersWarmth = False
+        what = "name" if set(changes) == {"label"} else "seating needs"
+        _log(state, "guest", f"Updated {what} for a guest in {group_name(g.groupId, state.groupNames)}.")
+        return
+    if isinstance(cmd, AddGuest):
+        if bool(cmd.groupId) == bool(cmd.newGroupName):
+            raise ApiError(422, "invalidFields", "Choose an existing party or name a new one.")
+        if cmd.groupId and cmd.groupId not in {g.groupId for g in state.guests}:
+            raise ApiError(404, "groupNotFound", f"No group {cmd.groupId}.")
+        n = len(state.guests) + 1
+        while f"G{n:03d}" in guests:
+            n += 1
+        gid = f"G{n:03d}"
+        group = cmd.groupId
+        if group is None:
+            base = "".join(ch for ch in cmd.newGroupName.upper() if ch.isalnum())[:20] or "PARTY"
+            group, k = base, 2
+            existing = {g.groupId for g in state.guests}
+            while group in existing:
+                group, k = f"{base}{k}", k + 1
+            state.groupNames[group] = cmd.newGroupName.strip()
+        state.guests.append(Guest(id=gid, label=cmd.label.strip(), groupId=group,
+                                  needsWarmth=cmd.needsWarmth, needsWheelchair=cmd.needsWheelchair,
+                                  prefersWarmth=cmd.prefersWarmth and not cmd.needsWarmth))
+        state.confirmedIds.append(gid)
+        _log(state, "addGuest", f"Added a guest to {group_name(group, state.groupNames)}; waiting for a table.")
+        return
+    a, b = cmd.guestIds
+    if a not in guests or b not in guests:
+        raise ApiError(404, "guestNotFound", "Both guests must be on the guest list.")
+    key = sorted([a, b])
+    present = [p for p in state.separatePairs if sorted(p) == key]
+    if isinstance(cmd, AddSeparation):
+        if a == b:
+            raise ApiError(422, "invalidFields", "Choose two different guests.")
+        if present:
+            raise ApiError(422, "noChange", "These two guests already sit apart.")
+        state.separatePairs.append([a, b])
+        _log(state, "separation", "Added a rule that two guests sit at different tables.")
+    else:
+        if not present:
+            raise ApiError(422, "noChange", "There is no such rule.")
+        state.separatePairs = [p for p in state.separatePairs if sorted(p) != key]
+        _log(state, "separation", "Removed a sit-apart rule.")
+
+
 def _update_table(state: EventState, cmd: UpdateTable) -> None:
     table = state.table_map().get(cmd.tableId)
     if table is None:
@@ -274,7 +345,9 @@ def attention(state: EventState) -> list[dict]:
         if len(wc) > t.wheelchairSpaces:
             out.append({"table": tid, "kind": "wheelchair", "guestIds": wc,
                         "locked": any(guests[i].locked for i in wc),
-                        "message": f"{tid} now has {t.wheelchairSpaces} wheelchair places for {len(wc)}."})
+                        "message": f"{tid} has {t.wheelchairSpaces} wheelchair place"
+                                   f"{'' if t.wheelchairSpaces == 1 else 's'} for {len(wc)} "
+                                   f"{'guest who needs' if len(wc) == 1 else 'guests who need'} one."})
     return out
 
 

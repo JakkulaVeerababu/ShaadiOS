@@ -66,6 +66,9 @@ flowchart LR
 | Live awareness | Every open tab checks for newer revisions every 4 seconds. When another organiser saves, a banner names the change ("Locked College friends at T02.") and says the open proposal can no longer be approved. The server still enforces this with HTTP 409. |
 | Activity history | Each saved revision adds one short line (confirm, lock, split, cancel, venue change, approval), newest first, capped at 40 entries. Lines say what changed, never anyone's needs. |
 | Usher languages | The usher sheet switches between English, हिन्दी and తెలుగు, remembered on that device. Names and table numbers are never translated. The translations have not been reviewed by a native speaker on the team yet. |
+| Guest and rule editing | Edit a guest's needs (requires warmth, requires a wheelchair place, prefers warmth), add a walk-in to a party or as a new party, and add or remove a sit-apart rule. No reason is stored. A new need on a seated guest flags their table and goes through the same repair: explanation, tested release, plan, approval. |
+| Checked against the design document | `examples/reference/` holds the dataset and expected results written before any code. `tests/test_reference_dataset.py` reproduces all four scenarios, including the number of distinct best plans (1, 2, 0, 2), counted by brute force with the independent validator only. |
+| Chart from scratch | A test seats all 400 guests from an empty chart with every rule met, so the same engine also plans a first seating. |
 
 ## Run it locally
 
@@ -147,6 +150,10 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 | How we know it is right | Another organiser saved | Approved, petals fall |
 |---|---|---|
 | ![](docs/screenshots/14-evidence.png) | ![](docs/screenshots/15-live.png) | ![](docs/screenshots/07b-approved.png) |
+
+| A new wheelchair need is flagged |
+|---|
+| ![](docs/screenshots/16-new-need.png) |
 
 ## Limitations
 

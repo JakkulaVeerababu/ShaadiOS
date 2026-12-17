@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AddGuestForm, MemberEditor } from "./GuestEditor";
 import { groupName, groupsOf, searchGuests } from "./logic";
 import type { Command, Guest } from "./types";
 
@@ -11,6 +12,7 @@ interface Props {
   busy: boolean;
   names?: Record<string, string>;
   onCancelGroup?: (groupId: string) => void;
+  pairs?: string[][];
 }
 
 function initials(label: string) {
@@ -18,8 +20,11 @@ function initials(label: string) {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {}, onCancelGroup }: Props) {
+export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {}, onCancelGroup, pairs = [] }: Props) {
   const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [adding, setAdding] = useState<"party" | "new" | null>(null);
+  useEffect(() => { setEditing(null); setAdding((a) => (a === "party" ? null : a)); }, [selectedGroup]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     const byGroup = q.length >= 3
@@ -54,6 +59,14 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
             </button>
           ))}
         </div>
+      )}
+
+      {adding === "new" ? (
+        <AddGuestForm names={names} busy={busy} onCommand={onCommand} onDone={() => setAdding(null)} />
+      ) : (
+        <button type="button" className="btn btn-quiet btn-sm add-walkin" onClick={() => { onSelectGroup(null); setAdding("new"); }}>
+          + A new party arrived
+        </button>
       )}
 
       <label className="search">
@@ -96,14 +109,21 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
           </div>
           <ul className="members">
             {members.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className={editing === m.id ? "editing" : ""}>
                 <span className="avatar sm" aria-hidden="true">{initials(m.label)}</span>
                 <span className="member-name">{m.label}<small>{m.id}</small></span>
                 <span className="tags">
                   {m.needsWarmth && <span className="tag req">Requires warmth</span>}
                   {m.needsWheelchair && <span className="tag req">Requires wheelchair place</span>}
                   {m.prefersWarmth && !m.needsWarmth && <span className="tag pref">Prefers warmth</span>}
+                  {pairs.some((p) => p.includes(m.id)) && <span className="tag apart">Sits apart</span>}
                 </span>
+                <button type="button" className="icon-btn edit-btn" aria-label={`Edit ${m.label}`} aria-expanded={editing === m.id}
+                  onClick={() => setEditing(editing === m.id ? null : m.id)}>✎</button>
+                {editing === m.id && (
+                  <MemberEditor guest={m} guests={guests} pairs={pairs} names={names} busy={busy}
+                    onCommand={onCommand} onClose={() => setEditing(null)} />
+                )}
               </li>
             ))}
           </ul>
@@ -131,12 +151,20 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
                 Split group…
               </button>
             )}
+            {allConfirmed && adding !== "party" && (
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setAdding("party")}>
+                + Add someone
+              </button>
+            )}
             {members.some((m) => m.confirmed) && onCancelGroup && (
               <button type="button" className="btn btn-quiet danger-text" disabled={busy} onClick={() => onCancelGroup(selectedGroup)}>
                 Cancel attendance…
               </button>
             )}
           </div>
+          {adding === "party" && (
+            <AddGuestForm groupId={selectedGroup} names={names} busy={busy} onCommand={onCommand} onDone={() => setAdding(null)} />
+          )}
         </div>
       )}
     </section>
