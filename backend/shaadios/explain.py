@@ -45,7 +45,7 @@ def direct_checks(state: EventState) -> list[dict]:
     guests = state.guest_map()
 
     def title(g: GroupInfo) -> str:
-        return group_title(g.id, [guests[m].label for m in g.members])
+        return group_title(g.id, [guests[m].label for m in g.members], state.groupNames)
 
     total = sum(t.capacity for t in state.tables)
     if len(state.confirmedIds) > total:
@@ -133,7 +133,7 @@ def tested_remedies(state: EventState, reasons: list[dict], time_limit: float = 
             continue
         if not check_assignment(trial, res.assignments)["ok"]:
             continue
-        name = group_title(g.id, [guests[m].label for m in g.members])
+        name = group_title(g.id, [guests[m].label for m in g.members], state.groupNames)
         out.append({
             "kind": "splitGroup",
             "groupId": g.id,

@@ -31,6 +31,14 @@ export function searchGuests(guests: Guest[], query: string, limit = 12): Guest[
     .slice(0, limit);
 }
 
+/** Display name for a group; split parts like COUSINS-2 read "Cousins, part 2". */
+export function groupName(groupId: string, names: Record<string, string> = {}): string {
+  if (names[groupId]) return names[groupId];
+  const m = /^(.*)-(\d+)$/.exec(groupId);
+  if (m && names[m[1]]) return `${names[m[1]]}, part ${m[2]}`;
+  return groupId.replace(/-/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export function pairParts(ids: string[]): string[][] {
   const out: string[][] = [];
   for (let i = 0; i < ids.length; i += 2) out.push(ids.slice(i, i + 2));

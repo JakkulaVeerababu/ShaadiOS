@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "./api";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
-import { groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
+import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
 import { ProposalPanel } from "./ProposalPanel";
 import type { Command, EventView, Handoff, Proposal, Remedy } from "./types";
 import { VenueMap } from "./VenueMap";
@@ -109,7 +109,7 @@ export default function App() {
       setEv(next);
       setProposal(null);
       const verb = { confirmGroup: "Confirmed", lockGroup: "Locked", unlockGroup: "Unlocked", splitGroup: "Split" }[c.type];
-      say({ tone: "ok", text: `${verb} ${c.groupId}. Saved as revision ${next.revision}.` });
+      say({ tone: "ok", text: `${verb} ${groupName(c.groupId, ev.groupNames)}. Saved as revision ${next.revision}.` });
     } catch (err) {
       handleError(err);
     } finally {
@@ -365,7 +365,7 @@ export default function App() {
                     return (
                       <li key={g.id} className={leaving ? "leaving" : ""}>
                         <button type="button" className="member-name linkish" onClick={() => setSelectedGroup(g.groupId)}>
-                          {g.label}<small>{g.groupId}</small>
+                          {g.label}<small>{groupName(g.groupId, ev.groupNames)}</small>
                         </button>
                         <span className="tags">
                           {g.locked && <span className="badge lock">Locked</span>}
@@ -376,7 +376,7 @@ export default function App() {
                   })}
                   {arriving.map((g) => (
                     <li key={g.id} className="arriving">
-                      <span className="member-name">{g.label}<small>{g.groupId}</small></span>
+                      <span className="member-name">{g.label}<small>{groupName(g.groupId, ev.groupNames)}</small></span>
                       <span className="tags"><span className="badge arrive">arriving from {g.table ?? "entry"}</span></span>
                     </li>
                   ))}
@@ -437,6 +437,7 @@ export default function App() {
               onCommand={runCommand}
               onSplit={(gid) => setSplit({ groupId: gid, parts: pairParts(ev.guests.filter((g) => g.groupId === gid).map((g) => g.id)) })}
               busy={!!busy}
+              names={ev.groupNames}
             />
           </aside>
         </main>
@@ -445,6 +446,7 @@ export default function App() {
       {split && (
         <SplitDialog
           groupId={split.groupId}
+          names={ev?.groupNames}
           parts={split.parts}
           labels={labels}
           onCancel={() => setSplit(null)}

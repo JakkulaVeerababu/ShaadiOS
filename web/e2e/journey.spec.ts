@@ -26,7 +26,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await a.getByPlaceholder(/Search a guest/).fill("");
 
   // 2. Confirm the family of eight as one party.
-  await a.getByRole("button", { name: /LATE family/ }).click();
+  await a.getByRole("button", { name: /Sharma family/ }).click();
   await snap(a, "02-late-family");
   await a.getByRole("button", { name: "Confirm all 8 as one party" }).click();
   await expect(stat(a, "Waiting")).toHaveText("8");

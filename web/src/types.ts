@@ -43,6 +43,7 @@ export interface EventView {
   approvedRevision: number | null;
   alreadyApplied?: boolean;
   storage?: string;
+  groupNames?: Record<string, string>;
 }
 
 export interface Move {

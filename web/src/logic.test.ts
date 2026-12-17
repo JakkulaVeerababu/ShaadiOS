@@ -51,3 +51,18 @@ describe("journey and deltas", () => {
     expect(journey(ev, null, true)[0].state).toBe("current");
   });
 });
+
+import { groupName } from "./logic";
+
+describe("groupName", () => {
+  const names = { COUSINS: "Cousins", LATE: "Sharma family" };
+  it("uses the organiser's name for a group", () => {
+    expect(groupName("LATE", names)).toBe("Sharma family");
+  });
+  it("names split parts after the original group", () => {
+    expect(groupName("COUSINS-2", names)).toBe("Cousins, part 2");
+  });
+  it("falls back to a readable ID", () => {
+    expect(groupName("T02-KAPOOR", names)).toBe("T02 Kapoor");
+  });
+});

@@ -53,3 +53,15 @@ def test_import_rejects_bad_references(event_file):
     issues = check_event_file(EventFile.model_validate(event_file))
     text = " ".join(i["message"] for i in issues)
     assert "Unknown table T77" in text and "Duplicate guest ID" in text and "share group" in text
+
+
+def test_group_names_display_and_validation(event_file):
+    from shaadios.model import EventFile, check_event_file
+    from shaadios.moves import group_name
+    example = EventFile.model_validate(event_file)
+    names = example.groupNames
+    assert group_name("LATE", names) == "Sharma family"
+    assert group_name("COUSINS-2", names) == "Cousins, part 2"
+    assert group_name("T02-KAPOOR", names) == "T02 Kapoor"
+    bad = example.model_copy(update={"groupNames": {**names, "NOPE": "Ghosts"}})
+    assert any(i["record"] == "groupNames NOPE" for i in check_event_file(bad))

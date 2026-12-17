@@ -10,6 +10,43 @@ redirected, and lets the organiser approve it. The organiser makes the final dec
 
 All guest data in this repository is fictional.
 
+![ShaadiOS proposing six moves to seat a late family of eight](docs/screenshots/03-six-moves.png)
+
+## For judges: the story in one minute
+
+1. **Six moves, proven fewest.** A family of 8 arrives; 8 places are free but scattered.
+   The solver seats them with 6 existing guests moving and proves no plan moves fewer.
+2. **A second organiser can't be overwritten.** A lock saved in another tab makes the old
+   plan stale; approval is refused with HTTP 409 by a DynamoDB conditional write.
+3. **"Impossible" comes with a reason and a tested way out.** With the friends locked, the app
+   explains the clash at T01 and offers "Can Cousins sit in pairs?" only after a trial
+   solve on a copy succeeds. With consent: 4 moves.
+4. **Every plan is checked twice.** A separate validator recounts all 400 guests before a
+   proposal gets an ID and again at approval.
+5. **Runs on AWS tooling, locally, for ₹0.** Python Lambda in a SAM container, DynamoDB Local,
+   OR-Tools CP-SAT. Run record: [`docs/evidence/sam-local-2026-12-17.md`](docs/evidence/sam-local-2026-12-17.md).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph Browser["React + TypeScript (Vite)"]
+    UI["Floor plan, table list,<br/>proposal review, usher view"]
+  end
+  subgraph SAM["sam local start-api (Docker)"]
+    H["Lambda handler<br/>Pydantic request checks"]
+    S["CP-SAT solver<br/>1. fewest moves<br/>2. warmth wishes"]
+    V["Independent validator"]
+    E["Conflict explainer<br/>+ tested remedies"]
+  end
+  DB[("DynamoDB Local<br/>EVENT#id / STATE<br/>EVENT#id / PROPOSAL#id")]
+  UI -- "baseRevision" --> H
+  H --> S --> V
+  H --> E
+  H -- "conditional write:<br/>revision = expected" --> DB
+  DB -- "409 if stale" --> H
+```
+
 ## What works
 
 | Step | Behaviour |

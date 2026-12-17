@@ -129,6 +129,12 @@ def main() -> None:
         "guests": guests,
         "separatePairs": [separate],
         "lateGuestIds": late_ids,
+        "groupNames": {
+            "DADI": "Dadi and companion",
+            "COUSINS": "Cousins",
+            "FRIENDS": "College friends",
+            "LATE": "Sharma family",
+        },
     }
 
     assert len(guests) == 400, len(guests)

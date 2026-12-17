@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { groupsOf, searchGuests } from "./logic";
+import { groupName, groupsOf, searchGuests } from "./logic";
 import type { Command, Guest } from "./types";
 
 interface Props {
@@ -9,6 +9,7 @@ interface Props {
   onCommand: (c: Command) => void;
   onSplit: (groupId: string) => void;
   busy: boolean;
+  names?: Record<string, string>;
 }
 
 function initials(label: string) {
@@ -16,9 +17,16 @@ function initials(label: string) {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy }: Props) {
+export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {} }: Props) {
   const [query, setQuery] = useState("");
-  const results = useMemo(() => searchGuests(guests, query), [guests, query]);
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const byGroup = q.length >= 3
+      ? guests.filter((g) => groupName(g.groupId, names).toLowerCase().includes(q))
+      : [];
+    const seen = new Set<string>();
+    return [...searchGuests(guests, query), ...byGroup].filter((g) => !seen.has(g.id) && !!seen.add(g.id)).slice(0, 12);
+  }, [guests, query, names]);
   const groups = useMemo(() => groupsOf(guests), [guests]);
   const pending = [...groups.entries()].filter(([, gs]) => gs.some((g) => !g.confirmed));
   const members = selectedGroup ? groups.get(selectedGroup) ?? [] : [];
@@ -40,7 +48,7 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
           {pending.map(([gid, gs]) => (
             <button key={gid} type="button" className={`rsvp ${selectedGroup === gid ? "on" : ""}`} onClick={() => onSelectGroup(gid)}>
               <span className="rsvp-dot" aria-hidden="true" />
-              <span><strong>{gid}</strong> family</span>
+              <span><strong>{groupName(gid, names)}</strong></span>
               <span className="rsvp-n">{gs.length} people</span>
             </button>
           ))}
@@ -62,7 +70,7 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
                 <span className="avatar" aria-hidden="true">{initials(g.label)}</span>
                 <span className="result-text">
                   <span>{g.label}</span>
-                  <small>{g.id} · {g.groupId} · {g.table ?? (g.confirmed ? "waiting" : "not confirmed")}</small>
+                  <small>{g.id} · {groupName(g.groupId, names)} · {g.table ?? (g.confirmed ? "waiting" : "not confirmed")}</small>
                 </span>
                 {g.locked && <span className="badge lock">Locked</span>}
               </button>
@@ -76,7 +84,7 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
           <div className="group-head">
             <div>
               <span className="kicker">Group · must sit together</span>
-              <h3>{selectedGroup}</h3>
+              <h3>{groupName(selectedGroup, names)}</h3>
             </div>
             <button type="button" className="icon-btn" onClick={() => onSelectGroup(null)} aria-label="Close group">✕</button>
           </div>
@@ -129,8 +137,9 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
   );
 }
 
-export function SplitDialog({ groupId, parts, labels, onCancel, onConfirm }: {
+export function SplitDialog({ groupId, parts, labels, onCancel, onConfirm, names = {} }: {
   groupId: string;
+  names?: Record<string, string>;
   parts: string[][];
   labels: Record<string, string>;
   onCancel: () => void;
@@ -147,7 +156,7 @@ export function SplitDialog({ groupId, parts, labels, onCancel, onConfirm }: {
     <div className="modal-backdrop" role="presentation" onClick={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="split-title" ref={ref}>
         <span className="kicker">Needs the family’s permission</span>
-        <h2 id="split-title">Seat {groupId} in pairs?</h2>
+        <h2 id="split-title">Seat {groupName(groupId, names)} in pairs?</h2>
         <p className="muted">Only split a group after its members have agreed to sit at different tables. Nothing moves until you approve a plan.</p>
         <ol className="pairs">
           {parts.map((p, i) => (

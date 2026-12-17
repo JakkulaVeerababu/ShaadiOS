@@ -4341,5 +4341,11 @@
     "G398",
     "G399",
     "G400"
-  ]
+  ],
+  "groupNames": {
+    "DADI": "Dadi and companion",
+    "COUSINS": "Cousins",
+    "FRIENDS": "College friends",
+    "LATE": "Sharma family"
+  }
 }

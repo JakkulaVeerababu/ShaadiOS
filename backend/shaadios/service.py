@@ -108,6 +108,7 @@ def view(state: EventState) -> dict:
         "lastApprovalId": state.lastApprovalId,
         "approvedRevision": state.approvedRevision,
         "storage": storage_label(),
+        "groupNames": state.groupNames,
     }
 
 

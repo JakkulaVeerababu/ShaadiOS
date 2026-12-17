@@ -44,6 +44,7 @@ class EventFile(Strict):
     guests: list[Guest]
     separatePairs: list[list[str]] = []
     lateGuestIds: list[str] = []
+    groupNames: dict[str, str] = {}
 
 
 class EventState(Strict):
@@ -60,6 +61,7 @@ class EventState(Strict):
     lastApprovalId: Optional[str] = None
     approvedRevision: Optional[int] = None
     handoff: list[dict] = []
+    groupNames: dict[str, str] = {}
 
     # Convenience lookups (not stored).
     def table_map(self) -> dict[str, Table]:
@@ -157,6 +159,12 @@ def check_event_file(ev: EventFile) -> list[dict]:
         if g.id in late and g.initialTable is not None:
             issues.append(issue(f"guest {g.id}", "A late guest already has a table.",
                                 "Clear initialTable for late arrivals."))
+    known_groups = {g.groupId for g in ev.guests}
+    for gid, label in ev.groupNames.items():
+        if gid not in known_groups:
+            issues.append(issue(f"groupNames {gid}", "Unknown group.", "Remove the name or fix the group ID."))
+        elif not label.strip() or len(label) > 60:
+            issues.append(issue(f"groupNames {gid}", "Name must be 1-60 characters.", "Shorten or fill in the name."))
     for gid in ev.lateGuestIds:
         if gid not in guests:
             issues.append(issue(f"lateGuestIds {gid}", "Unknown guest.", "Remove it or add the guest."))
@@ -211,6 +219,7 @@ def state_from_file(ev: EventFile) -> EventState:
         tables=ev.tables,
         guests=ev.guests,
         separatePairs=ev.separatePairs,
+        groupNames=ev.groupNames,
         confirmedIds=confirmed,
         assignments=assigned,
     )

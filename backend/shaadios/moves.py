@@ -7,13 +7,24 @@ from collections import defaultdict
 from .model import EventState
 
 
-def group_title(group_id: str, labels: list[str]) -> str:
+def group_name(group_id: str, names: dict[str, str] | None = None) -> str:
+    """Display name for a group; split parts like COUSINS-2 read 'Cousins, part 2'."""
+    names = names or {}
+    if group_id in names:
+        return names[group_id]
+    base, _, part = group_id.rpartition("-")
+    if base and part.isdigit() and base in names:
+        return f"{names[base]}, part {part}"
+    return group_id.replace("-", " ").title()
+
+
+def group_title(group_id: str, labels: list[str], names_map: dict[str, str] | None = None) -> str:
     first = [label.split(" (")[0].split(" ")[0] for label in labels]
     if len(first) <= 3:
         names = ", ".join(first)
     else:
         names = ", ".join(first[:2]) + f" and {len(first) - 2} more"
-    return f"{group_id.replace('-', ' ').title()} ({names})"
+    return f"{group_name(group_id, names_map)} ({names})"
 
 
 def build_moves(state: EventState, candidate: dict[str, str]) -> list[dict]:
@@ -30,7 +41,7 @@ def build_moves(state: EventState, candidate: dict[str, str]) -> list[dict]:
         labels = [guests[i].label for i in ids]
         items.append({
             "groupId": group,
-            "title": group_title(group, labels),
+            "title": group_title(group, labels, state.groupNames),
             "guestIds": ids,
             "labels": labels,
             "from": frm,
