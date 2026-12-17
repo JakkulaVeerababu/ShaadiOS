@@ -33,3 +33,7 @@ coverage/
 .DS_Store
 Thumbs.db
 .local/
+
+# Playwright
+web/test-results/
+web/playwright-report/

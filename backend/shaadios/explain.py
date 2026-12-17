@@ -93,7 +93,7 @@ def direct_checks(state: EventState) -> list[dict]:
                + f": {people} people for {free[t]} places.")
         for g in anchored:
             need = _needs_text(g)
-            msg += f" {title(g)} must sit at {t}" + (f", {need}." if need else ".")
+            msg += f" {title(g).split(' (')[0]} must sit at {t}" + (f", {need}." if need else ".")
         others = sorted((x for x in free if x != t and free[x] > 0), key=lambda x: -free[x])
         if flexible and others:
             names = " and ".join(title(g).split(" (")[0] for g in flexible)

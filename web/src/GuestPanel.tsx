@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { groupsOf, searchGuests } from "./logic";
 import type { Command, Guest } from "./types";
 
@@ -11,9 +11,9 @@ interface Props {
   busy: boolean;
 }
 
-function needs(g: Guest) {
-  const req = [g.needsWarmth && "warm table", g.needsWheelchair && "wheelchair place"].filter(Boolean);
-  return { req, pref: g.prefersWarmth && !g.needsWarmth };
+function initials(label: string) {
+  const parts = label.replace(/\(.*?\)/g, "").trim().split(/\s+/);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
 export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy }: Props) {
@@ -28,41 +28,43 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
   const seatedTogether = allConfirmed && tables.length === 1 && tables[0] !== "unassigned";
 
   return (
-    <section className="panel guests" id="rules" aria-labelledby="guests-title">
-      <h2 id="guests-title">Guests and groups</h2>
+    <section className="card guests" id="rules" aria-labelledby="guests-title" tabIndex={-1}>
+      <div className="card-head">
+        <h2 id="guests-title">Guests &amp; groups</h2>
+        <span className="muted small">{guests.length} on the list</span>
+      </div>
 
       {pending.length > 0 && (
         <div className="pending">
-          <p className="eyebrow">RSVPs to confirm</p>
+          <span className="kicker">RSVP waiting to be confirmed</span>
           {pending.map(([gid, gs]) => (
-            <button key={gid} type="button" className="chip" onClick={() => onSelectGroup(gid)}>
-              {gid} · {gs.length} {gs.length === 1 ? "person" : "people"}
+            <button key={gid} type="button" className={`rsvp ${selectedGroup === gid ? "on" : ""}`} onClick={() => onSelectGroup(gid)}>
+              <span className="rsvp-dot" aria-hidden="true" />
+              <span><strong>{gid}</strong> family</span>
+              <span className="rsvp-n">{gs.length} people</span>
             </button>
           ))}
         </div>
       )}
 
       <label className="search">
-        <span>Search by name, guest ID or group</span>
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="e.g. Dadi, G001, COUSINS"
-          autoComplete="off"
-        />
+        <span className="sr-only">Search guests by name, ID or group</span>
+        <span className="search-icon" aria-hidden="true">⌕</span>
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search a guest — try “Dadi” or “G001”" autoComplete="off" />
       </label>
       {query && (
         <ul className="results" aria-label={`${results.length} matching guests`}>
-          {results.length === 0 && <li className="muted">No guests match.</li>}
+          {results.length === 0 && <li className="muted empty">No guests match.</li>}
           {results.map((g) => (
             <li key={g.id}>
               <button type="button" className="result" onClick={() => onSelectGroup(g.groupId)}>
-                <span>{g.label}</span>
-                <small>
-                  {g.id} · {g.table ?? (g.confirmed ? "waiting" : "not confirmed")}
-                  {g.locked ? " · 🔒 locked" : ""}
-                </small>
+                <span className="avatar" aria-hidden="true">{initials(g.label)}</span>
+                <span className="result-text">
+                  <span>{g.label}</span>
+                  <small>{g.id} · {g.groupId} · {g.table ?? (g.confirmed ? "waiting" : "not confirmed")}</small>
+                </span>
+                {g.locked && <span className="badge lock">Locked</span>}
               </button>
             </li>
           ))}
@@ -72,49 +74,51 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
       {selectedGroup && members.length > 0 && (
         <div className="group-card" aria-live="polite">
           <div className="group-head">
-            <h3>{selectedGroup}</h3>
-            <button type="button" className="ghost small" onClick={() => onSelectGroup(null)} aria-label="Close group">✕</button>
+            <div>
+              <span className="kicker">Group · must sit together</span>
+              <h3>{selectedGroup}</h3>
+            </div>
+            <button type="button" className="icon-btn" onClick={() => onSelectGroup(null)} aria-label="Close group">✕</button>
           </div>
-          <p className="muted">
-            {members.length} {members.length === 1 ? "person" : "people"} · must sit together ·{" "}
-            {allConfirmed ? (tables.length === 1 ? `at ${tables[0]}` : `at ${tables.join(", ")}`) : "RSVP not confirmed"}
-            {locked ? " · 🔒 locked to this table" : ""}
-          </p>
+          <div className="group-meta">
+            <span className="badge">{members.length} {members.length === 1 ? "person" : "people"}</span>
+            <span className="badge">{allConfirmed ? (tables.length === 1 ? `Table ${tables[0]}` : tables.join(", ")) : "RSVP pending"}</span>
+            {locked && <span className="badge lock">Locked — promised this table</span>}
+          </div>
           <ul className="members">
-            {members.map((m) => {
-              const n = needs(m);
-              return (
-                <li key={m.id}>
-                  <span>{m.label} <small className="muted">{m.id}</small></span>
-                  <span className="tags">
-                    {n.req.map((r) => <span key={r as string} className="tag req">Requires {r}</span>)}
-                    {n.pref && <span className="tag pref">Prefers warmth</span>}
-                  </span>
-                </li>
-              );
-            })}
+            {members.map((m) => (
+              <li key={m.id}>
+                <span className="avatar sm" aria-hidden="true">{initials(m.label)}</span>
+                <span className="member-name">{m.label}<small>{m.id}</small></span>
+                <span className="tags">
+                  {m.needsWarmth && <span className="tag req">Requires warmth</span>}
+                  {m.needsWheelchair && <span className="tag req">Requires wheelchair place</span>}
+                  {m.prefersWarmth && !m.needsWarmth && <span className="tag pref">Prefers warmth</span>}
+                </span>
+              </li>
+            ))}
           </ul>
-          <div className="actions">
+          <div className="row-actions">
             {!allConfirmed && (
-              <button type="button" className="primary" disabled={busy}
+              <button type="button" className="btn btn-primary" disabled={busy}
                 onClick={() => onCommand({ type: "confirmGroup", groupId: selectedGroup })}>
                 Confirm all {members.length} as one party
               </button>
             )}
             {seatedTogether && !locked && (
-              <button type="button" className="secondary" disabled={busy}
+              <button type="button" className="btn btn-secondary" disabled={busy}
                 onClick={() => onCommand({ type: "lockGroup", groupId: selectedGroup })}>
-                🔒 Lock at {tables[0]}
+                Lock at {tables[0]}
               </button>
             )}
             {locked && (
-              <button type="button" className="secondary" disabled={busy}
+              <button type="button" className="btn btn-secondary" disabled={busy}
                 onClick={() => onCommand({ type: "unlockGroup", groupId: selectedGroup })}>
                 Unlock
               </button>
             )}
             {members.length > 2 && !locked && (
-              <button type="button" className="ghost" disabled={busy} onClick={() => onSplit(selectedGroup)}>
+              <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => onSplit(selectedGroup)}>
                 Split group…
               </button>
             )}
@@ -133,23 +137,30 @@ export function SplitDialog({ groupId, parts, labels, onCancel, onConfirm }: {
   onConfirm: () => void;
 }) {
   const [consent, setConsent] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
   return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="split-title">
-        <h2 id="split-title">Split {groupId} into pairs?</h2>
-        <p>Only split a group after its members have agreed to sit at different tables.</p>
-        <ol>
+    <div className="modal-backdrop" role="presentation" onClick={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="split-title" ref={ref}>
+        <span className="kicker">Needs the family’s permission</span>
+        <h2 id="split-title">Seat {groupId} in pairs?</h2>
+        <p className="muted">Only split a group after its members have agreed to sit at different tables. Nothing moves until you approve a plan.</p>
+        <ol className="pairs">
           {parts.map((p, i) => (
-            <li key={i}>{p.map((id) => labels[id] ?? id).join(" and ")}</li>
+            <li key={i}><span className="pair-n">Pair {i + 1}</span>{p.map((id) => labels[id] ?? id).join(" & ")}</li>
           ))}
         </ol>
         <label className="consent">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} autoFocus />
-          The family has agreed to this split.
+          <span>The family has agreed to this split.</span>
         </label>
-        <div className="actions">
-          <button type="button" className="primary" disabled={!consent} onClick={onConfirm}>Save split</button>
-          <button type="button" className="secondary" onClick={onCancel}>Cancel</button>
+        <div className="row-actions end">
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={!consent} onClick={onConfirm}>Save split</button>
         </div>
       </div>
     </div>

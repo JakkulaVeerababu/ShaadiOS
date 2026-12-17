@@ -39,8 +39,9 @@ In a second terminal:
 cd web; npm install; npm run dev
 ```
 
-Open http://localhost:5173. The usher view is at http://localhost:5173/#usher.
-Open a second tab to try two organisers at once. Re-run `python scripts/seed.py --reset` to start over.
+Open http://localhost:5173. The usher view (with a printable sheet) is at http://localhost:5173/#usher.
+The footer shows which storage the API is really using.
+Open a second tab to try two organisers at once. Re-run `python scripts/seed.py --reset` to start over, and `python scripts/seed.py --delete winter-wedding-demo` to delete demo state after use.
 
 ### Local AWS path (SAM CLI + DynamoDB Local)
 
@@ -60,14 +61,21 @@ Docker is unavailable. Nothing here is deployed to the cloud.
 ```powershell
 python -m pytest -q
 cd web; npm test
+cd web; npx playwright test
 ```
+
+Playwright starts its own seeded in-memory API (port 3100) and Vite (port 5174),
+then runs the full two-tab journey: confirm, six moves, a second organiser's lock,
+the rejected stale approval, the conflict and tested remedy, consented split, four
+moves, approval, reload and usher view. A second test checks keyboard operation.
+`SHOTS=1 npx playwright test` refreshes the images in `docs/screenshots/`.
 
 The pytest suite covers the three worked outcomes from the brief, solver results
 against exhaustive search on tiny cases, tampered proposals (moved lock, broken
 separation, missing person, another event's proposal), stale writes, duplicate
 approval on retry, error codes and the local-endpoint guard.
 
-Performance: `python scripts/benchmark.py --trials 20`. Recorded results, including
+Performance: `python scripts/benchmark.py --trials 20 --cold 5` (warmed trials plus fresh-process cold starts). Recorded results, including
 hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Layout
@@ -80,10 +88,18 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 | `scripts/` | Example generator, seed/reset, benchmark, local AWS launcher |
 | `examples/wedding-400.json` | The fictional 400-place wedding (data contract) |
 | `tests/` | pytest suites |
-| `docs/` | Technical notes and evidence |
+| `docs/` | Technical notes, submission notes, usability template, screenshots, evidence |
+
+## Screenshots
+
+| Six-move proposal | Conflict with a tested remedy | Usher view |
+|---|---|---|
+| ![](docs/screenshots/03-six-moves.png) | ![](docs/screenshots/05-conflict.png) | ![](docs/screenshots/08-usher.png) |
 
 ## Limitations
 
+- The SAM + DynamoDB Local path is written (template, container, launcher) but has not yet been run end to end on the team laptop; the recorded tests use the identical handler through the plain local server.
+- No usability session has been run yet (template in `docs/usability-session.md`).
 - Local demonstration only: no authentication or per-event authorisation. A two-tab demo does not establish multi-user access control.
 - The reference case has few movable guests; the benchmark adds a crowded case but this is not a general performance claim.
 - Warmth and access come from the venue team; a coordinate on the drawing cannot verify an aisle or a route.

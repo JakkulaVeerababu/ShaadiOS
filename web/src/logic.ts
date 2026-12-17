@@ -59,3 +59,29 @@ export function statusTone(status: Proposal["status"]): "ok" | "warn" | "bad" {
   if (status === "FEASIBLE" || status === "UNKNOWN") return "warn";
   return "bad";
 }
+
+export function tableDeltas(moves: Move[]): { leaving: Record<string, number>; arriving: Record<string, number> } {
+  const leaving: Record<string, number> = {};
+  const arriving: Record<string, number> = {};
+  for (const m of moves) {
+    if (m.from) leaving[m.from] = (leaving[m.from] ?? 0) + m.count;
+    arriving[m.to] = (arriving[m.to] ?? 0) + m.count;
+  }
+  return { leaving, arriving };
+}
+
+export type StepState = "done" | "current" | "todo";
+
+export function journey(ev: EventView, proposal: Proposal | null, hasPending: boolean): { label: string; state: StepState }[] {
+  const settled = ev.counts.waiting === 0 && !!ev.lastApprovalId && !hasPending;
+  const confirm: StepState = hasPending ? "current" : "done";
+  const plan: StepState = settled || proposal ? "done" : hasPending ? "todo" : ev.counts.waiting > 0 ? "current" : "done";
+  const review: StepState = settled ? "done" : proposal ? "current" : "todo";
+  const approved: StepState = settled && !proposal ? "done" : "todo";
+  return [
+    { label: "Confirm RSVP", state: confirm },
+    { label: "Find a plan", state: plan },
+    { label: "Review moves", state: review },
+    { label: "Approved", state: approved },
+  ];
+}

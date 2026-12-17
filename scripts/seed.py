@@ -24,8 +24,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--file", default=str(ROOT / "examples" / "wedding-400.json"))
     parser.add_argument("--reset", action="store_true")
+    parser.add_argument("--delete", metavar="EVENT_ID", help="Delete demo state for this event and exit.")
     args = parser.parse_args()
     store = get_store()
+    if args.delete:
+        store.delete_event(args.delete)
+        print(f"deleted {args.delete}")
+        return
     if isinstance(store, DynamoStore):
         store.ensure_table()
     data = json.loads(Path(args.file).read_text(encoding="utf-8"))

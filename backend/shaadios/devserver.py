@@ -39,8 +39,16 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=3000)
+    parser.add_argument("--seed", help="Seed (replace) this event file at startup. Local use only.")
     args = parser.parse_args()
-    print(f"ShaadiOS local API on http://{args.host}:{args.port} (local demo, not production)")
+    if args.seed:
+        import json
+        from pathlib import Path
+
+        from . import service
+        v = service.seed(json.loads(Path(args.seed).read_text(encoding="utf-8")), replace=True)
+        print(f"seeded {v['eventId']} at revision {v['revision']}", flush=True)
+    print(f"ShaadiOS local API on http://{args.host}:{args.port} (local demo, not production)", flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 
 

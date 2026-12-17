@@ -1,0 +1,61 @@
+# ShaadiOS — submission notes
+
+## Short abstract
+
+ShaadiOS helps an organiser handle last-minute seating changes at a winter
+wedding. It takes the existing chart, guest groups, warmth requirements,
+wheelchair places and seating restrictions as inputs. A constraint solver
+(Google OR-Tools CP-SAT) looks for a valid plan that moves as few existing
+guests as possible. The organiser can inspect the changes, decide whether a
+flexible group may split and approve the result. A revision check protects
+decisions made by another coordinator while the calculation was running.
+
+## What makes it worth showing
+
+A chart shows where the gaps are. ShaadiOS also explains which promises must be
+kept, which few people would need to move, and how the answer changes when a
+family agrees to a different arrangement. Every proposal is checked by a second,
+independent rule checker before it can be approved.
+
+## Evidence (recorded, fictional data)
+
+| Judging area | What we can show |
+|---|---|
+| Idea and impact | The late family of eight; the only warm table with a wheelchair place already holds Dadi. Usability feedback: **not yet collected** (see `docs/usability-session.md`). |
+| AWS implementation | Python Lambda handler, SAM template (`infra/template.yaml`), Lambda container with OR-Tools, DynamoDB conditional writes on `revision`. Run status: see README "Local AWS path". Nothing is deployed to the cloud. |
+| Design and usability | Floor plan with seat-level occupancy, text table list equivalent, keyboard-operable map, explicit consent step, usher view without private needs. Screenshots in `docs/screenshots/`. |
+| Execution | 6 moves / 386 unchanged (proven optimal), 4 moves / 388 unchanged after a consented split, impossible case with a tested remedy, stale approval rejected with HTTP 409. 18 pytest, 7 Vitest and 2 Playwright tests. Timing in `docs/evidence/`. |
+| Recorded demo | Follows the storyboard below; use only results the recording reproduces. |
+
+### Timing (this laptop, 20 warmed trials each, 4 workers, 5 s limit)
+
+| Scenario | Movable guests | Median | p95 | Status |
+|---|---|---|---|---|
+| Zero change (original 392) | 6 | 0.031 s | 0.032 s | OPTIMAL |
+| Late family | 14 | 0.031 s | 0.031 s | OPTIMAL, 6 moves |
+| Cousins in pairs | 14 | 0.031 s | 0.031 s | OPTIMAL, 4 moves |
+| Friends locked | 12 | 0.001 s | 0.002 s | INFEASIBLE |
+| Crowded, few locks | 394 | 1.60 s | 2.14 s | OPTIMAL, 6 moves |
+
+Fresh-process cold start (import OR-Tools + load + solve), 5 runs: median 1.57 s,
+max 1.67 s. This is not a Lambda container cold start. Hardware and every run are
+in `docs/evidence/benchmark-2026-12-17.json`. The reference case has few movable
+guests, so these numbers are not a general performance claim.
+
+## Demo storyboard (≤ 2:40)
+
+1. T01 with Dadi and four free places; 392 seated, 8 free.
+2. Confirm the LATE family; waiting becomes 8.
+3. Find a plan: friends T02→T03, cousins T01→T02, family to T01. Six people move.
+4. Tab B locks the friends. Tab A's approval is rejected (409); the lock survives.
+5. Recalculate: no plan; "Can Cousins … sit in pairs?" offered after a tested copy.
+6. Tick consent, recalculate: four moves, approve.
+7. Reload; 400 seated, 388 of 392 keep their tables; usher view shows approved destinations only.
+
+## Before submitting (team checklist)
+
+- [ ] Every teammate registered and AWS Builder Center student verification done.
+- [ ] Public repository has no secrets and no real guest data.
+- [ ] Credits and licences listed; AI tools disclosed (Claude was used to write code).
+- [ ] Video under 3 minutes, public or unlisted, checked while signed out.
+- [ ] Submitted before midnight IST, Sunday 20 December 2026 (aim for 8 PM).

@@ -35,3 +35,19 @@ describe("logic", () => {
     expect(statusTone("INFEASIBLE")).toBe("bad");
   });
 });
+
+import { journey, tableDeltas } from "./logic";
+describe("journey and deltas", () => {
+  it("sums leaving and arriving per table", () => {
+    const m = (from: string | null, to: string, count: number) =>
+      ({ order: 1, groupId: "g", title: "", guestIds: [], labels: [], from, to, count, firstAssignment: !from, reason: "", coordinated: false });
+    expect(tableDeltas([m("T02", "T03", 2), m("T01", "T02", 4), m(null, "T01", 8)])).toEqual({
+      leaving: { T02: 2, T01: 4 }, arriving: { T03: 2, T02: 4, T01: 8 },
+    });
+  });
+  it("walks the steps", () => {
+    const ev = { counts: { waiting: 8 }, lastApprovalId: null } as never;
+    expect(journey(ev, null, false).map((s) => s.state)).toEqual(["done", "current", "todo", "todo"]);
+    expect(journey(ev, null, true)[0].state).toBe("current");
+  });
+});

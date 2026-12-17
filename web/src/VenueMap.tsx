@@ -1,15 +1,20 @@
 import type { KeyboardEvent } from "react";
-import { WARMTH_ICON, WARMTH_LABEL } from "./logic";
+import { WARMTH_LABEL } from "./logic";
 import type { Move, Table } from "./types";
 
-const CELL = 112;
-const PAD = 70;
-const R = 38;
+const CELL = 116;
+const PAD_X = 78;
+const PAD_Y = 34;
+const R = 27;
+const SEAT_R = 5.2;
+const SEAT_RING = R + 12;
 
 interface Props {
   tables: Table[];
   approved: Record<string, number>;
   proposed: Record<string, number> | null;
+  leaving: Record<string, number>;
+  arriving: Record<string, number>;
   changed: Set<string>;
   moves: Move[];
   selected: string | null;
@@ -18,16 +23,34 @@ interface Props {
 }
 
 function centre(t: Table) {
-  return { cx: PAD + t.x * CELL + CELL / 2, cy: 30 + t.y * CELL + CELL / 2 };
+  return { cx: PAD_X + t.x * CELL + CELL / 2, cy: PAD_Y + t.y * CELL + CELL / 2 };
 }
 
-export function VenueMap({ tables, approved, proposed, changed, moves, selected, onSelect, highlightOnlyChanged }: Props) {
+type Seat = "taken" | "arriving" | "empty" | "wheel-empty";
+
+function seatsFor(t: Table, stay: number, arriving: number): Seat[] {
+  const out: Seat[] = [];
+  for (let i = 0; i < t.capacity; i++) {
+    if (i < stay) out.push("taken");
+    else if (i < stay + arriving) out.push("arriving");
+    else out.push("empty");
+  }
+  // Wheelchair places sit at the bottom of the ring; mark the empty ones.
+  for (let w = 0; w < t.wheelchairSpaces; w++) {
+    const idx = Math.floor(t.capacity / 2) + w;
+    if (out[idx] === "empty") out[idx] = "wheel-empty";
+  }
+  return out;
+}
+
+export function VenueMap(p: Props) {
+  const { tables, approved, proposed, leaving, arriving, changed, moves, selected, onSelect, highlightOnlyChanged } = p;
   const cols = Math.max(...tables.map((t) => t.x)) + 1;
   const rows = Math.max(...tables.map((t) => t.y)) + 1;
-  const width = PAD + cols * CELL + 10;
-  const height = 30 + rows * CELL + 10;
+  const width = PAD_X + cols * CELL + 16;
+  const height = PAD_Y + rows * CELL + 14;
   const byId = new Map(tables.map((t) => [t.id, t]));
-  const entrance = { cx: 26, cy: 30 + CELL / 2 };
+  const entrance = { cx: 30, cy: PAD_Y + CELL / 2 };
 
   const key = (id: string) => (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -41,30 +64,58 @@ export function VenueMap({ tables, approved, proposed, changed, moves, selected,
       className="venue"
       viewBox={`0 0 ${width} ${height}`}
       role="group"
-      aria-label="Venue map. Each table is a button; the table list below offers the same information."
+      aria-label="Floor plan. Each table is a button; the table list offers the same information."
     >
       <defs>
-        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#f5b54a" stopOpacity="0.42" />
+          <stop offset="60%" stopColor="#f5b54a" stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#f5b54a" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="tableWarm" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fff6e6" />
+          <stop offset="100%" stopColor="#f7e2bd" />
+        </linearGradient>
+        <linearGradient id="tableSheltered" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fffdf8" />
+          <stop offset="100%" stopColor="#efe8db" />
+        </linearGradient>
+        <linearGradient id="tableDraughty" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fbfbf7" />
+          <stop offset="100%" stopColor="#e4e5dc" />
+        </linearGradient>
+        <filter id="lift" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#5a4320" floodOpacity="0.16" />
+        </filter>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" className="arrow-head" />
         </marker>
       </defs>
+
       <g aria-hidden="true">
-        <rect x={4} y={30 + CELL / 2 - 28} width={44} height={56} rx={8} className="entrance" />
-        <text x={26} y={30 + CELL / 2 + 4} textAnchor="middle" className="entrance-label">Entry</text>
-        <text x={PAD} y={18} className="heater-label">♨ Heaters along the top row</text>
+        <rect x={8} y={entrance.cy - 30} width={44} height={60} rx={22} className="entrance" />
+        <text x={entrance.cx} y={entrance.cy - 3} textAnchor="middle" className="entrance-label">ENTRY</text>
+        <text x={entrance.cx} y={entrance.cy + 11} textAnchor="middle" className="entrance-glyph">↦</text>
+        {tables.filter((t) => t.warmth === "warm").map((t) => {
+          const { cx, cy } = centre(t);
+          return <circle key={`h-${t.id}`} cx={cx} cy={cy} r={58} fill="url(#halo)" className="halo" />;
+        })}
       </g>
+
       {tables.map((t) => {
         const { cx, cy } = centre(t);
         const before = approved[t.id] ?? 0;
         const after = proposed?.[t.id] ?? before;
+        const out = leaving[t.id] ?? 0;
+        const inn = arriving[t.id] ?? 0;
         const isChanged = changed.has(t.id);
-        const dim = highlightOnlyChanged && proposed && !isChanged;
-        const full = after >= t.capacity;
+        const dim = !!(highlightOnlyChanged && proposed && !isChanged);
+        const seats = seatsFor(t, proposed ? before - out : before, proposed ? inn : 0);
+        const fill = t.warmth === "warm" ? "url(#tableWarm)" : t.warmth === "sheltered" ? "url(#tableSheltered)" : "url(#tableDraughty)";
         const label =
           `${t.id}, ${WARMTH_LABEL[t.warmth]}, ${t.wheelchairSpaces} wheelchair place${t.wheelchairSpaces === 1 ? "" : "s"}, ` +
           `${before} of ${t.capacity} seated` +
-          (proposed && after !== before ? `, proposed ${after}` : "") +
-          (isChanged ? ", changes in proposal" : "");
+          (proposed && after !== before ? `, proposed ${after}: ${out} leave, ${inn} arrive` : "");
         return (
           <g
             key={t.id}
@@ -76,41 +127,72 @@ export function VenueMap({ tables, approved, proposed, changed, moves, selected,
             onClick={() => onSelect(t.id)}
             onKeyDown={key(t.id)}
           >
-            <circle cx={cx} cy={cy} r={R} className="tbl-shape" />
-            <text x={cx} y={cy - 12} textAnchor="middle" className="tbl-id">{t.id}</text>
-            <text x={cx} y={cy + 6} textAnchor="middle" className={`tbl-occ ${full ? "full" : ""}`}>
+            <circle cx={cx} cy={cy} r={SEAT_RING + 9} className="hit" />
+            {isChanged && <circle cx={cx} cy={cy} r={SEAT_RING + 8} className="change-ring" />}
+            {seats.map((s, i) => {
+              const a = (-90 + (360 / t.capacity) * i) * (Math.PI / 180);
+              return (
+                <circle
+                  key={i}
+                  cx={cx + SEAT_RING * Math.cos(a)}
+                  cy={cy + SEAT_RING * Math.sin(a)}
+                  r={SEAT_R}
+                  className={`seat ${s}`}
+                />
+              );
+            })}
+            <circle cx={cx} cy={cy} r={R} fill={fill} className="tbl-shape" filter="url(#lift)" />
+            <text x={cx} y={cy - 3} textAnchor="middle" className="tbl-id">{t.id}</text>
+            <text x={cx} y={cy + 12} textAnchor="middle" className="tbl-occ">
               {proposed && after !== before ? `${before}→${after}` : `${before}/${t.capacity}`}
             </text>
-            <text x={cx} y={cy + 22} textAnchor="middle" className="tbl-meta">
-              {WARMTH_ICON[t.warmth]}
-              {t.wheelchairSpaces > 0 ? ` ♿${t.wheelchairSpaces}` : ""}
-            </text>
+            {proposed && (out > 0 || inn > 0) && (
+              <g className="delta">
+                <rect x={cx - (out && inn ? 23 : 13)} y={cy + SEAT_RING + 9} width={out && inn ? 46 : 26} height={17} rx={8.5} />
+                <text x={cx} y={cy + SEAT_RING + 21} textAnchor="middle">
+                  {[out ? `−${out}` : "", inn ? `+${inn}` : ""].filter(Boolean).join(" ")}
+                </text>
+              </g>
+            )}
           </g>
         );
       })}
-      <g aria-hidden="true">
+
+      <g aria-hidden="true" className="moves-layer">
         {moves.map((m) => {
           const to = byId.get(m.to);
           if (!to) return null;
           const a = m.from ? centre(byId.get(m.from)!) : entrance;
           const b = centre(to);
-          const dx = b.cx - a.cx;
-          const dy = b.cy - a.cy;
-          const len = Math.hypot(dx, dy) || 1;
-          const sx = a.cx + (dx / len) * (m.from ? R + 2 : 22);
-          const sy = a.cy + (dy / len) * (m.from ? R + 2 : 0);
-          const ex = b.cx - (dx / len) * (R + 4);
-          const ey = b.cy - (dy / len) * (R + 4);
-          const bend = m.from ? 26 : 0;
-          const mx = (sx + ex) / 2 - (dy / len) * bend;
-          const my = (sy + ey) / 2 + (dx / len) * bend;
+          // Arc over neighbouring tables (or below, from the entry) so the path and badge stay clear of seats.
+          const sameRow = Math.abs(b.cy - a.cy) < 10;
+          let mx: number, my: number;
+          if (!m.from) {
+            mx = (a.cx + b.cx) / 2;
+            my = b.cy + 88;
+          } else if (sameRow) {
+            mx = (a.cx + b.cx) / 2;
+            my = Math.min(a.cy, b.cy) - (70 + 0.26 * Math.abs(b.cx - a.cx));
+          } else {
+            const dx0 = b.cx - a.cx, dy0 = b.cy - a.cy, l0 = Math.hypot(dx0, dy0) || 1;
+            mx = (a.cx + b.cx) / 2 - (dy0 / l0) * 46;
+            my = (a.cy + b.cy) / 2 + (dx0 / l0) * 46;
+          }
+          const toward = (from: { cx: number; cy: number }, r: number) => {
+            const vx = mx - from.cx, vy = my - from.cy, l = Math.hypot(vx, vy) || 1;
+            return { x: from.cx + (vx / l) * r, y: from.cy + (vy / l) * r };
+          };
+          const s0 = m.from ? toward(a, SEAT_RING + 9) : { x: a.cx + 14, y: a.cy + 26 };
+          const e0 = toward(b, SEAT_RING + 11);
+          const sx = s0.x, sy = s0.y, ex = e0.x, ey = e0.y;
+          const bx = (sx + 2 * mx + ex) / 4;
+          const by = (sy + 2 * my + ey) / 4;
           return (
-            <g key={`${m.order}`} className={`move ${m.firstAssignment ? "arrival" : ""}`}>
-              <path d={`M${sx},${sy} Q${mx},${my} ${ex},${ey}`} markerEnd="url(#arrow)" />
-              <circle cx={(sx + 2 * mx + ex) / 4} cy={(sy + 2 * my + ey) / 4} r={11} className="move-badge" />
-              <text x={(sx + 2 * mx + ex) / 4} y={(sy + 2 * my + ey) / 4 + 4} textAnchor="middle" className="move-num">
-                {m.order}
-              </text>
+            <g key={m.order} className={`move ${m.firstAssignment ? "arrival" : ""}`} style={{ animationDelay: `${m.order * 120}ms` }}>
+              <path d={`M${sx},${sy} Q${mx},${my} ${ex},${ey}`} className="move-under" />
+              <path d={`M${sx},${sy} Q${mx},${my} ${ex},${ey}`} markerEnd="url(#arrow)" className="move-line" />
+              <circle cx={bx} cy={by} r={11.5} className="move-badge" />
+              <text x={bx} y={by + 4} textAnchor="middle" className="move-num">{m.order}</text>
             </g>
           );
         })}

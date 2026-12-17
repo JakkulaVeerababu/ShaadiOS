@@ -42,6 +42,7 @@ export interface EventView {
   lastApprovalId: string | null;
   approvedRevision: number | null;
   alreadyApplied?: boolean;
+  storage?: string;
 }
 
 export interface Move {

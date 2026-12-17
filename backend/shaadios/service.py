@@ -107,7 +107,14 @@ def view(state: EventState) -> dict:
         "waitingIds": state.waiting_ids(),
         "lastApprovalId": state.lastApprovalId,
         "approvedRevision": state.approvedRevision,
+        "storage": storage_label(),
     }
+
+
+def storage_label() -> str:
+    import os
+    kind = os.environ.get("SHAADIOS_STORE", "file")
+    return {"dynamodb": "DynamoDB Local via AWS SAM", "memory": "in-memory test store"}.get(kind, "local JSON file")
 
 
 def get_event(event_id: str) -> dict:

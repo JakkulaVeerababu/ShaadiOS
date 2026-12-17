@@ -47,10 +47,38 @@ def scenarios():
     yield "crowded, few locks (~390 movable)", loose
 
 
+COLD = """
+import json, sys, time
+t0 = time.perf_counter()
+sys.path.insert(0, sys.argv[1] + "/backend")
+from shaadios.model import EventFile, state_from_file
+from shaadios.solver import solve
+ev = EventFile.model_validate(json.load(open(sys.argv[1] + "/examples/wedding-400.json")))
+s = state_from_file(ev); s.confirmedIds += ev.lateGuestIds
+r = solve(s)
+print(json.dumps({"seconds": time.perf_counter() - t0, "status": r.status, "moves": r.moves}))
+"""
+
+
+def cold_starts(n: int) -> dict:
+    """Fresh interpreter each time: imports OR-Tools, loads the file and solves the reference case."""
+    import subprocess
+    runs = []
+    for _ in range(n):
+        out = subprocess.run([sys.executable, "-c", COLD, str(ROOT)], capture_output=True, text=True, check=True)
+        runs.append(json.loads(out.stdout.strip().splitlines()[-1]))
+    times = sorted(r["seconds"] for r in runs)
+    return {"scenario": "late family, 6 moves (fresh process)", "trials": n,
+            "medianSeconds": round(statistics.median(times), 4), "maxSeconds": round(times[-1], 4),
+            "runs": [{**r, "seconds": round(r["seconds"], 4)} for r in runs],
+            "note": "Process cold start on the laptop, not a Lambda container cold start."}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--trials", type=int, default=20)
     ap.add_argument("--time-limit", type=float, default=5.0)
+    ap.add_argument("--cold", type=int, default=5, help="fresh-process cold starts to record")
     args = ap.parse_args()
     out = {"hardware": {"machine": platform.machine(), "processor": platform.processor(),
                         "cpus": os.cpu_count(), "python": platform.python_version(),
@@ -76,6 +104,7 @@ def main() -> None:
             "statuses": sorted({x["status"] for x in runs}),
             "runs": runs,
         })
+    out["coldStarts"] = cold_starts(args.cold)
     print(json.dumps(out, indent=2))
 
 
