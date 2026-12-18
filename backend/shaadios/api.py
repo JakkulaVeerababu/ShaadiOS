@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from . import service
 from .service import ApiError
+from .storage import ItemTooLarge
 
 ROUTES = [
     ("GET", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/?$"), "GET /events/{id}", service.get_event, False),
@@ -22,6 +23,7 @@ ROUTES = [
     ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/approvals/?$"), "POST /events/{id}/approvals", service.approve, True),
     ("GET", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/handoff/?$"), "GET /events/{id}/handoff", service.handoff, False),
     ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/imports/check/?$"), "POST /events/{id}/imports/check", service.check_import, True),
+    ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/imports/create/?$"), "POST /events/{id}/imports/create", service.create_import, True),
 ]
 
 
@@ -66,11 +68,15 @@ def lambda_handler(event: dict, context=None) -> dict:
                         raise ApiError(400, "unreadableJson", "The request body must be a JSON object.")
                     args.append(body)
                 result = fn(*args)
-                status = 200
+                status = 201 if fn is service.create_import else 200
                 revision = result.get("revision", result.get("baseRevision", result.get("approvedRevision")))
-                return _respond(200, result, request_id)
+                return _respond(status, result, request_id)
         status = 404
         return _respond(404, {"error": {"code": "routeNotFound", "message": "Unknown route."}}, request_id)
+    except ItemTooLarge:
+        status = 422
+        return _respond(status, {"error": {"code": "tooLarge", "message":
+            "This wedding exceeds the storage limit. Use fewer rows or shorter labels."}}, request_id)
     except ValidationError as exc:
         status = 422
         return _respond(422, {"error": {"code": "invalidFields", "message": "Some fields are invalid.",

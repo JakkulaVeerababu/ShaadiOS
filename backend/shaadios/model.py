@@ -78,6 +78,21 @@ class EventState(Strict):
         return [gid for gid in self.confirmedIds if gid not in self.assignments]
 
 
+def split_group_ids(state: EventState, group_id: str, count: int) -> list[str]:
+    """Allocate the same collision-free IDs for a trial split and the saved edit."""
+    taken = {g.groupId for g in state.guests} | set(state.groupNames)
+    result = []
+    number = 0
+    while len(result) < count:
+        number += 1
+        suffix = f"-{number}"
+        candidate = group_id[:64 - len(suffix)] + suffix
+        if candidate not in taken:
+            result.append(candidate)
+            taken.add(candidate)
+    return result
+
+
 # ---------------------------------------------------------------- commands
 
 

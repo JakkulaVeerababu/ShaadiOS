@@ -4,8 +4,10 @@ import type { Counts, Evidence, Proposal, Remedy } from "./types";
 
 interface Props {
   proposal: Proposal;
+  previous: Pick<Proposal, "baseRevision" | "counts" | "unmetPreferences"> | null;
   before: Counts;
   busy: boolean;
+  approving: boolean;
   onApprove: () => void;
   onDiscard: () => void;
   onReviewRules: () => void;
@@ -15,7 +17,7 @@ interface Props {
 
 const ICON = { ok: "✓", warn: "!", bad: "✕" } as const;
 
-export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard, onReviewRules, onRetry, onRemedy }: Props) {
+export function ProposalPanel({ proposal: p, previous, before, busy, approving, onApprove, onDiscard, onReviewRules, onRetry, onRemedy }: Props) {
   const tone = statusTone(p.status);
   const canApprove = !!p.proposalId && (p.status === "OPTIMAL" || p.status === "FEASIBLE");
   const c = p.counts;
@@ -29,11 +31,16 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
           <span className="status-icon" aria-hidden="true">{ICON[tone]}</span>
           <span>{p.message}</span>
         </div>
-        {c ? (
+        {c && !c.previouslyAssigned ? (
+          <h2 id="proposal-title" className="headline">
+            <span className="big-num"><CountUp value={c.firstAssignments} start={0} /></span>
+            <span>first assignment{c.firstAssignments === 1 ? "" : "s"}<small>Review each party’s table before approving.</small></span>
+          </h2>
+        ) : c ? (
           <h2 id="proposal-title" className="headline">
             <span className="big-num"><CountUp value={c.moved} start={0} ms={800} /></span>
             <span>
-              existing guest{c.moved === 1 ? "" : "s"} move
+              {c.moved === 1 ? "existing guest moves" : "existing guests move"}
               <small>{c.unchanged} of {c.previouslyAssigned} keep their table{p.provenMinimum ? " · proven fewest" : ""}</small>
             </span>
           </h2>
@@ -46,9 +53,9 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
 
       {c && (
         <>
-          <div className="keep-bar" role="img" aria-label={`${keepPct}% of seated guests keep their table`}>
+          {c.previouslyAssigned > 0 && <div className="keep-bar" role="img" aria-label={`${keepPct}% of seated guests keep their table`}>
             <span style={{ width: `${keepPct}%` }} />
-          </div>
+          </div>}
           <dl className="facts">
             <div><dt>First assignments</dt><dd>{c.firstAssignments}<small>count as zero moves</small></dd></div>
             <div><dt>Assigned</dt><dd>{before.assigned} → {c.assignedAfter}</dd></div>
@@ -58,12 +65,28 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
         </>
       )}
 
+      {previous?.counts && c && previous.baseRevision !== p.baseRevision && (
+        <details className="plan-comparison">
+          <summary>Compare with revision {previous.baseRevision}</summary>
+          <table>
+            <caption className="sr-only">Proposals from two versions of the guest list and seating rules</caption>
+            <thead><tr><th scope="col">Proposal</th><th scope="col">Rev {previous.baseRevision}</th><th scope="col">Rev {p.baseRevision}</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Existing guests moved</th><td>{previous.counts.moved}</td><td>{c.moved}</td></tr>
+              <tr><th scope="row">First assignments</th><td>{previous.counts.firstAssignments}</td><td>{c.firstAssignments}</td></tr>
+              <tr><th scope="row">Total seated</th><td>{previous.counts.assignedAfter}</td><td>{c.assignedAfter}</td></tr>
+              <tr><th scope="row">Warmth wishes unmet</th><td>{previous.unmetPreferences ?? "—"}</td><td>{p.unmetPreferences ?? "—"}</td></tr>
+            </tbody>
+          </table>
+          <p>The earlier proposal used different inputs. Only the current revision can be approved.</p>
+        </details>
+      )}
       {p.evidence && c && <EvidencePanel e={p.evidence} moved={c.moved} proven={!!p.provenMinimum} />}
 
       {p.moves && p.moves.length > 0 && (
         <div className="timeline-wrap">
           <h3 className="section-title">Usher instructions, in order</h3>
-          <ol className="timeline">
+          <ol className="timeline" tabIndex={p.moves.length > 4 ? 0 : undefined}>
             {p.moves.map((m) => (
               <li key={m.order} className={m.firstAssignment ? "arrival" : ""}>
                 <span className="step-dot" aria-hidden="true">{m.order}</span>
@@ -76,7 +99,7 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
                   </div>
                   <p>{moveSentence(m)}</p>
                   <small>{m.reason}</small>
-                  {m.coordinated && <small className="warn-text">No free place for this swap: coordinate it in person.</small>}
+                  {m.coordinated && <small className="warn-text">Coordinate this change in person before directing the party.</small>}
                 </div>
               </li>
             ))}
@@ -120,8 +143,8 @@ export function ProposalPanel({ proposal: p, before, busy, onApprove, onDiscard,
       <div className="decision-actions">
         {canApprove && (
           <button type="button" className="btn btn-primary btn-lg" onClick={onApprove} disabled={busy}>
-            {busy ? <span className="spinner" aria-hidden="true" /> : null}
-            {busy ? "Saving…" : "Approve plan"}
+            {approving ? <span className="spinner" aria-hidden="true" /> : null}
+            {approving ? "Saving…" : "Approve plan"}
           </button>
         )}
         {p.status === "UNKNOWN" && (

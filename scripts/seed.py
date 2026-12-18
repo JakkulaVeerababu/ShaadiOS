@@ -23,7 +23,9 @@ from shaadios.storage import DynamoStore, get_store  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--file", default=str(ROOT / "examples" / "wedding-400.json"))
-    parser.add_argument("--reset", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reset", action="store_true")
+    mode.add_argument("--if-missing", action="store_true", help="Leave an existing wedding unchanged.")
     parser.add_argument("--delete", metavar="EVENT_ID", help="Delete demo state for this event and exit.")
     args = parser.parse_args()
     store = get_store()
@@ -37,6 +39,9 @@ def main() -> None:
     try:
         v = service.seed(data, replace=args.reset)
     except service.ApiError as exc:
+        if args.if_missing and exc.code == "eventExists":
+            print("Existing wedding preserved.")
+            return
         print(f"seed failed: {exc.code}: {exc.message}")
         if exc.details:
             print(json.dumps(exc.details, indent=2))

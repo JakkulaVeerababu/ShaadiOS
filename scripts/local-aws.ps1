@@ -10,8 +10,12 @@ if ($LASTEXITCODE -ne 0) { docker network create shaadios-net | Out-Null }
 
 $running = docker ps --filter "name=^dynamodb-local$" --format "{{.Names}}"
 if (-not $running) {
-  docker rm -f dynamodb-local *> $null
-  docker run -d --name dynamodb-local --network shaadios-net -p 8001:8000 amazon/dynamodb-local:latest -jar DynamoDBLocal.jar -inMemory | Out-Null
+  if (docker ps -a --filter "name=^dynamodb-local$" --format "{{.Names}}") {
+    docker start dynamodb-local | Out-Null
+  } else {
+    docker run -d --name dynamodb-local --network shaadios-net -p 127.0.0.1:8001:8000 amazon/dynamodb-local:latest -jar DynamoDBLocal.jar -inMemory | Out-Null
+  }
+  if ($LASTEXITCODE -ne 0) { throw "DynamoDB Local failed to start." }
   Start-Sleep -Seconds 2
 }
 
@@ -23,9 +27,15 @@ $env:AWS_ACCESS_KEY_ID = "local"
 $env:AWS_SECRET_ACCESS_KEY = "local"
 $env:AWS_SESSION_TOKEN = "local"
 $env:AWS_REGION = "ap-south-1"
-$env:AWS_PROFILE = ""          # ignore any expired 'aws login' session on this machine
+$env:AWS_PROFILE = $null          # ignore any expired 'aws login' session on this machine
 $env:SAM_CLI_TELEMETRY = "0"
-python scripts/seed.py --reset
+$env:AWS_EC2_METADATA_DISABLED = "true"
+python scripts/seed.py --if-missing
+if ($LASTEXITCODE -ne 0) { throw "Unable to prepare the demo wedding." }
+
+# SAM inherits host variables. Use the Docker network endpoint from the template.
+$env:SHAADIOS_DDB_ENDPOINT = $null
 
 sam build --template-file infra/template.yaml
+if ($LASTEXITCODE -ne 0) { throw "SAM build failed." }
 sam local start-api --template .aws-sam/build/template.yaml --docker-network shaadios-net --port 3000 --warm-containers EAGER

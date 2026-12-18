@@ -39,7 +39,21 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.locator(".decision")).toContainText("proven fewest");
   await expect(a.locator(".timeline li")).toHaveCount(3);
   await expect(stat(a, "Waiting")).toHaveText("8"); // approved chart untouched
+  await a.evaluate(() => window.scrollTo(0, 0));
   await snap(a, "03-six-moves");
+  await expect(a.locator(".tbl.changed")).toHaveCount(3);
+  await a.getByRole("button", { name: "Current", exact:true }).click();
+  await expect(a.locator(".tbl.changed")).toHaveCount(0);
+  await a.getByRole("button", { name: "Proposed", exact:true }).click();
+  await expect(a.locator(".tbl.changed")).toHaveCount(3);
+  const [download] = await Promise.all([
+    a.waitForEvent("download"),
+    a.getByRole("button", {name: "Export chart"}).click(),
+  ]);
+  const { readFile } = await import("node:fs/promises");
+  const csv = await readFile(await download.path(), "utf8");
+  expect(csv.trim().split("\r\n")).toHaveLength(393);
+  expect(csv).not.toMatch(/wheelchair|warmth|locked|sharma family/i);
 
   // 4. A second organiser locks the friends (revision 3).
   await b.goto("/#plan");
@@ -54,7 +68,17 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.getByRole("alert")).toContainText("Another organiser saved a change");
   await expect(a.getByRole("alert")).toContainText("Revision 3 is now current");
   await snap(a, "04-stale-rejected");
+  // A slow refresh must never allow a solve on the old revision.
+  let resume!: () => void;
+  const delayed = new Promise<void>(resolve => { resume = resolve; });
+  await a.route("**/events/winter-wedding-demo", async route => {
+    await delayed;
+    await route.continue();
+  }, { times: 1 });
   await a.getByRole("button", { name: "Load revision 3" }).click();
+  await expect(a.locator("#solve")).toBeDisabled();
+  await expect(a.getByRole("button", { name: "Loading chart…" })).toBeDisabled();
+  resume();
   await expect(stat(a, "Approved revision")).toHaveText("3");
 
   // 6. No plan keeps the cousins together; a tested remedy is offered.
@@ -78,6 +102,8 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.locator(".big-num")).toHaveText("4");
   await expect(a.locator(".decision")).toContainText("388 of 392");
   await snap(a, "07-four-moves");
+  await a.getByText("Compare with revision 2").click();
+  await expect(a.locator(".plan-comparison tbody tr").first().locator("td")).toHaveText(["6","4"]);
   await a.getByRole("button", { name: "Approve plan" }).click();
   if (shots) {
     await a.waitForTimeout(1100);
@@ -95,6 +121,19 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.locator(".usher-card .run-sheet li")).toHaveCount(3);
   await expect(a.locator(".usher-card")).not.toContainText("Requires");
   await snap(a, "08-usher");
+  await a.setViewportSize({width: 360, height: 800});
+  await a.getByRole("link", {name:"Skip to instructions"}).focus();
+  await a.keyboard.press("Enter");
+  await expect(a.locator("main.usher")).toBeFocused();
+  await a.locator(".run-check input").first().check();
+  await a.reload();
+  await expect(a.locator(".run-check input").first()).toBeChecked();
+  await a.getByRole("button", {name:"తెలుగు"}).click();
+  expect(await a.evaluate(()=>document.documentElement.scrollWidth)).toBe(360);
+  await a.emulateMedia({media:"print"});
+  await expect(a.locator(".usher-tools")).toBeHidden();
+  await expect(a.locator(".run-sheet li")).toHaveCount(3);
+  await expect(a.locator(".run-check").first()).toBeHidden();
 });
 
 test("keyboard only: skip link, find a plan, open a table, discard", async ({ page }) => {

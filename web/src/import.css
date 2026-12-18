@@ -1,0 +1,117 @@
+.wedding-import {
+  container-type: inline-size;
+  scroll-margin-top: 90px;
+  min-width: 0;
+}
+.wedding-import > summary,
+.sheet-head, .sheet-review, .wedding-link-row, .sheet-downloads, .sheet-create {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.wedding-import > summary {
+  list-style: none;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  font-size: .92rem;
+  line-height: 1.4;
+}
+.wedding-import > summary::-webkit-details-marker { display: none; }
+.wedding-import > summary svg { flex-shrink: 0; color: var(--wine); }
+.wedding-import > summary::after {
+  content: "";
+  height: 7px;
+  width: 7px;
+  flex-shrink: 0;
+  margin: 0 5px 4px auto;
+  border: solid var(--wine);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.wedding-import[open] > summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.wedding-import-body { margin-top: 16px; padding-top: 18px; border-top: 1px solid var(--hair); }
+.sheet-head > div { flex: 1 1 270px; }
+.sheet-head h2 { font-size: 1.25rem; margin-bottom: 4px; }
+.sheet-pickers {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 14px;
+  margin: 18px 0;
+}
+.sheet label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed var(--hair-2);
+  background: var(--ivory);
+  border-radius: var(--r-sm);
+  font-size: .84rem;
+}
+.sheet label strong { flex: none; font-weight: 600; }
+.sheet label span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--wine); }
+.sheet label.file-selected { border-color: var(--sage); background: var(--sage-wash); }
+.sheet .file-selected span { color: var(--sage); }
+.sheet label:hover { border-color: var(--ink-2); }
+.sheet label:focus-within { outline: 2px solid var(--gold); outline-offset: 3px; }
+.sheet label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.sheet-downloads { justify-content: flex-start; font-size: .785rem; gap: 16px; padding: 6px 2px 0; }
+.sheet-downloads a, .wedding-links a, .wedding-links .linkish {
+  color: var(--wine);
+  text-decoration: underline;
+  text-decoration-color: var(--hair-2);
+  text-underline-offset: 3px;
+  font-weight: 550;
+}
+.sheet-downloads a:hover, .wedding-links a:hover, .wedding-links .linkish:hover { text-decoration-color: currentColor; }
+.sheet-review p { flex: 1 1 200px; }
+.wedding-import .import-ok { margin-top: 16px; background: var(--sage-wash); color: var(--sage); border: none; font-size: .88rem; }
+.wedding-import .import-bad { margin-top: 16px; color: var(--rust); }
+.wedding-import .banner.bad { margin: 12px 0 0; }
+.sheet-errors { max-height: 280px; overflow: auto; }
+.sheet-errors .problems { table-layout: fixed; overflow-wrap: anywhere; }
+.sheet-errors .problems th { position: sticky; top: 0; background: var(--paper); }
+.sheet-create { align-items: flex-end; margin-top: 14px; }
+.sheet-create label { display: grid; gap: 6px; min-width: 0; flex: 1 1 205px; font-size: .82rem; font-weight: 600; }
+.sheet-create input, .sheet-create select, .wedding-links input {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  border: 1px solid var(--hair-2);
+  background: var(--paper);
+  font: 400 .89rem var(--sans);
+  border-radius: var(--r-sm);
+  padding: 10px;
+  height: 42px;
+}
+.wedding-links {
+  border-top: 1px solid var(--hair);
+  margin-top: 18px;
+  padding-top: 14px;
+  font-size: .81rem;
+  color: var(--muted);
+}
+.wedding-links nav { margin-top: 14px; }
+.wedding-link-row strong { color: var(--ink); font-weight: 600; }
+.wedding-links ul {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0 0;
+}
+.wedding-links [aria-current] { color: var(--sage); }
+@container (max-width: 510px) {
+  .sheet-pickers { grid-template-columns: 1fr; }
+  .sheet-create button, .sheet-review button { width: 100%; }
+  .sheet-create input, .sheet-create select { font-size: 16px; }
+  .sheet-downloads a, .wedding-links .linkish { padding: 4px 0; }
+  .sheet-errors .problems :is(td,th) { padding: 8px 4px; font-size: .74rem; }
+  .sheet-errors code { font: 600 .74rem var(--sans); }
+}

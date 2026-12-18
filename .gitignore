@@ -27,6 +27,7 @@ __pycache__/
 node_modules/
 dist/
 coverage/
+*.tsbuildinfo
 
 # Local files
 *.log

@@ -117,11 +117,11 @@ def main() -> None:
                         "python": platform.python_version(), "ortools": ortools.__version__,
                         "os": platform.platform()},
            "settings": {"timeLimitSeconds": args.time_limit, "workers": 4, "seed": 7},
-           "note": "Fictional generated weddings. Every run is re-checked by the independent validator.",
+           "note": "Fictional generated weddings. Lock shares are sampling probabilities. Every returned assignment is independently checked.",
            "scenarios": []}
     for places in (int(x) for x in args.sizes.split(",")):
         raw = make_wedding(places)
-        for share, label in ((0.97, "97% locked"), (0.5, "50% locked"), (0.0, "nothing locked")):
+        for share, label in ((0.97, "97% of optional groups locked"), (0.5, "50% of optional groups locked"), (0.0, "only required locks")):
             state = scenario(raw, share)
             movable = sum(1 for g in state.guests if g.id in state.confirmed_set() and not g.locked)
             solve(state, args.time_limit)  # warm-up
@@ -138,7 +138,7 @@ def main() -> None:
                    "p95Seconds": times[max(0, int(round(0.95 * len(times))) - 1)],
                    "statuses": sorted({x["status"] for x in runs}),
                    "moves": sorted({x["moves"] for x in runs if x["moves"] is not None}),
-                   "allValid": all(x["valid"] for x in runs if x["valid"] is not None),
+                   "allValid": bool(runs) and all(x["valid"] is True for x in runs),
                    "runs": runs}
             out["scenarios"].append(row)
             print(f"{places} {label}: movable {movable}, median {row['medianSeconds']}s, "

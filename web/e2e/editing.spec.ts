@@ -39,7 +39,37 @@ test("edit needs, add a walk-in, keep two guests apart", async ({ page }) => {
   await page.getByRole("button", { name: "+ A new party arrived" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Kiran Zachariah");
   await page.getByLabel("Party name").fill("Zachariah family");
+
+  // Reject the first save at the API, then retry using the same form.
+  const path = "**/events/e2e-edit";
+  await page.route(path, (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    const payload = route.request().postDataJSON();
+    payload.command.newGroupName = "";
+    return route.continue({ postData: JSON.stringify(payload) });
+  });
+  await page.getByRole("button", { name: "Add guest" }).click();
+  await expect(page.locator(".banner.bad")).toContainText("Some fields are invalid.");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Kiran Zachariah");
+  await expect(page.getByLabel("Party name")).toHaveValue("Zachariah family");
+  await page.unroute(path);
   await page.getByRole("button", { name: "Add guest" }).click();
   await expect(stat(page, "Waiting")).toHaveText("1");
   await expect(page.locator(".activity .act p").first()).toHaveText("Added a guest to Zachariah family; waiting for a table.");
+  await expect(page.locator(".add-guest")).toHaveCount(0);
+
+  // A spelling correction persists while the guest keeps the same place in the queue.
+  await page.getByPlaceholder(/Search a guest/).fill("Kiran Zachariah");
+  await page.getByRole("button", { name: /Kiran Zachariah/ }).click();
+  await page.getByRole("button", { name: "Edit Kiran Zachariah" }).click();
+  const name = editor.getByLabel("Guest name");
+  await name.fill("   ");
+  await expect(editor.getByRole("button", { name: "Save name" })).toBeDisabled();
+  await name.fill("  Kiran Zacharia  ");
+  await editor.getByRole("button", { name: "Save name" }).click();
+  await expect(page.locator(".activity .act p").first()).toHaveText("Updated name for a guest in Zachariah family.");
+  await page.reload();
+  await page.getByPlaceholder(/Search a guest/).fill("Kiran Zacharia");
+  await expect(page.locator(".result-text > span")).toHaveText("Kiran Zacharia");
+  await expect(stat(page, "Waiting")).toHaveText("1");
 });

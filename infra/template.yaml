@@ -46,6 +46,11 @@ Resources:
           Properties:
             Path: "/events/{eventId}/imports/check"
             Method: POST
+        ImportCreate:
+          Type: Api
+          Properties:
+            Path: "/events/{eventId}/imports/create"
+            Method: POST
         Handoff:
           Type: Api
           Properties:

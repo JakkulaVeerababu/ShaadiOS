@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, Pencil, Search, UsersRound } from "lucide-react";
 import { AddGuestForm, MemberEditor } from "./GuestEditor";
 import { groupName, groupsOf, searchGuests } from "./logic";
 import type { Command, Guest } from "./types";
@@ -7,7 +8,7 @@ interface Props {
   guests: Guest[];
   selectedGroup: string | null;
   onSelectGroup: (id: string | null) => void;
-  onCommand: (c: Command) => void;
+  onCommand: (c: Command) => Promise<boolean>;
   onSplit: (groupId: string) => void;
   busy: boolean;
   names?: Record<string, string>;
@@ -22,17 +23,22 @@ function initials(label: string) {
 
 export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {}, onCancelGroup, pairs = [] }: Props) {
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [limit, setLimit] = useState(12);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<"party" | "new" | null>(null);
   useEffect(() => { setEditing(null); setAdding((a) => (a === "party" ? null : a)); }, [selectedGroup]);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const byGroup = q.length >= 3
-      ? guests.filter((g) => groupName(g.groupId, names).toLowerCase().includes(q))
-      : [];
-    const seen = new Set<string>();
-    return [...searchGuests(guests, query), ...byGroup].filter((g) => !seen.has(g.id) && !!seen.add(g.id)).slice(0, 12);
-  }, [guests, query, names]);
+    const eligible = guests.filter(g => filter === "all" || filter === "everyone" ||
+      (filter === "waiting" && g.confirmed && !g.table) ||
+      (filter === "locked" && g.locked) ||
+      (filter === "access" && g.needsWheelchair) ||
+      (filter === "warm" && g.needsWarmth));
+    if (!q) return eligible;
+    const matches = new Set(searchGuests(eligible, q, eligible.length).map(g => g.id));
+    return eligible.filter(g => matches.has(g.id) || groupName(g.groupId, names).toLowerCase().includes(q));
+  }, [guests, query, names, filter]);
   const groups = useMemo(() => groupsOf(guests), [guests]);
   const pending = [...groups.entries()].filter(([, gs]) => gs.some((g) => !g.confirmed));
   const members = selectedGroup ? groups.get(selectedGroup) ?? [] : [];
@@ -44,7 +50,7 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
   return (
     <section className="card guests" id="rules" aria-labelledby="guests-title" tabIndex={-1}>
       <div className="card-head">
-        <h2 id="guests-title">Guests &amp; groups</h2>
+        <h2 id="guests-title"><UsersRound aria-hidden size={19}/> Guests &amp; groups</h2>
         <span className="muted small">{guests.length} on the list</span>
       </div>
 
@@ -52,10 +58,12 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
         <div className="pending">
           <span className="kicker">RSVP waiting to be confirmed</span>
           {pending.map(([gid, gs]) => (
-            <button key={gid} type="button" className={`rsvp ${selectedGroup === gid ? "on" : ""}`} onClick={() => onSelectGroup(gid)}>
+            <button key={gid} type="button" className={`rsvp ${selectedGroup === gid ? "on" : ""}`} onClick={() => {setQuery(""); setFilter("all"); onSelectGroup(gid);
+              requestAnimationFrame(()=>document.querySelector<HTMLElement>(".group-card")?.focus());
+            }}>
               <span className="rsvp-dot" aria-hidden="true" />
               <span><strong>{groupName(gid, names)}</strong></span>
-              <span className="rsvp-n">{gs.length} people</span>
+              <span className="rsvp-n">{gs.length} {gs.length === 1 ? "person" : "people"}</span><ChevronRight aria-hidden size={16}/>
             </button>
           ))}
         </div>
@@ -71,16 +79,24 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
 
       <label className="search">
         <span className="sr-only">Search guests by name, ID or group</span>
-        <span className="search-icon" aria-hidden="true">⌕</span>
-        <input id="guest-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+        <Search className="search-icon" size={17} aria-hidden />
+        <input id="guest-search" type="search" value={query} onChange={(e) => {setQuery(e.target.value);setLimit(12);}}
           placeholder="Search a guest or group — press /" autoComplete="off" />
       </label>
-      {query && (
+      <div className="directory-tools">
+        <label htmlFor="guest-filter">Guest directory</label>
+        <select id="guest-filter" value={filter} onChange={e=>{setFilter(e.target.value);setLimit(12);}}>
+          <option value="all">Search only</option><option value="everyone">All guests</option>
+          <option value="waiting">Waiting</option><option value="locked">Locked</option>
+          <option value="warm">Needs warmth</option><option value="access">Wheelchair access</option>
+        </select>
+      </div>
+      {(query || filter !== "all") && (
         <ul className="results" aria-label={`${results.length} matching guests`}>
           {results.length === 0 && <li className="muted empty">No guests match.</li>}
-          {results.map((g) => (
+          {results.slice(0, limit).map((g) => (
             <li key={g.id}>
-              <button type="button" className="result" onClick={() => onSelectGroup(g.groupId)}>
+              <button type="button" className="result" onClick={() => {onSelectGroup(g.groupId);setQuery("");setFilter("all");}}>
                 <span className="avatar" aria-hidden="true">{initials(g.label)}</span>
                 <span className="result-text">
                   <span>{g.label}</span>
@@ -90,11 +106,12 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
               </button>
             </li>
           ))}
+          {results.length > limit && <li><button type="button" className="btn btn-quiet btn-sm" onClick={()=>setLimit(n=>n+24)}>Show more ({results.length - limit} left)</button></li>}
         </ul>
       )}
 
       {selectedGroup && members.length > 0 && (
-        <div className="group-card" aria-live="polite">
+        <div className="group-card" tabIndex={-1} aria-live="polite">
           <div className="group-head">
             <div>
               <span className="kicker">Group · must sit together</span>
@@ -119,7 +136,7 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
                   {pairs.some((p) => p.includes(m.id)) && <span className="tag apart">Sits apart</span>}
                 </span>
                 <button type="button" className="icon-btn edit-btn" aria-label={`Edit ${m.label}`} aria-expanded={editing === m.id}
-                  onClick={() => setEditing(editing === m.id ? null : m.id)}>✎</button>
+                  onClick={() => setEditing(editing === m.id ? null : m.id)}><Pencil size={15} aria-hidden /></button>
                 {editing === m.id && (
                   <MemberEditor guest={m} guests={guests} pairs={pairs} names={names} busy={busy}
                     onCommand={onCommand} onClose={() => setEditing(null)} />

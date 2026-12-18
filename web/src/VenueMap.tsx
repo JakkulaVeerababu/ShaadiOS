@@ -14,6 +14,7 @@ interface Props {
   tables: Table[];
   approved: Record<string, number>;
   proposed: Record<string, number> | null;
+  wheelchairUse: Record<string, number>;
   leaving: Record<string, number>;
   arriving: Record<string, number>;
   changed: Set<string>;
@@ -30,7 +31,7 @@ function centre(t: Table) {
 
 type Seat = "taken" | "arriving" | "empty" | "wheel-empty" | "over";
 
-function seatsFor(t: Table, stay: number, arriving: number): Seat[] {
+export function seatsFor(t: Table, stay: number, arriving: number, wheelchairUse: number): Seat[] {
   const out: Seat[] = [];
   const total = Math.max(t.capacity, stay + arriving);
   for (let i = 0; i < total; i++) {
@@ -39,10 +40,10 @@ function seatsFor(t: Table, stay: number, arriving: number): Seat[] {
     else if (i < stay + arriving) out.push("arriving");
     else out.push("empty");
   }
-  // Wheelchair places sit at the bottom of the ring; mark the empty ones.
-  for (let w = 0; w < t.wheelchairSpaces; w++) {
-    const idx = Math.floor(t.capacity / 2) + w;
-    if (out[idx] === "empty") out[idx] = "wheel-empty";
+  // Accessible positions are included in usable capacity. Reserve actual vacancies first.
+  let available = t.wheelchairSpaces - wheelchairUse;
+  for (let i = out.length - 1; i >= 0 && available > 0; i--) {
+    if (out[i] === "empty") { out[i] = "wheel-empty"; available--; }
   }
   return out;
 }
@@ -115,7 +116,7 @@ export function VenueMap(p: Props) {
         <rect x={floor.x + 0.5} y={floor.y + 0.5} width={floor.w - 1} height={floor.h - 1} rx={25} className="floor-inner" />
         <rect x={stage.x} y={stage.y} width={stage.w} height={stage.h} rx={20} fill="url(#stageGrad)" className="stage" />
         <rect x={stage.x + 5} y={stage.y + 5} width={stage.w - 10} height={stage.h - 10} rx={15} className="stage-inner" />
-        <text x={stage.x + stage.w / 2} y={stage.y + 25} textAnchor="middle" className="stage-label">STAGE · MANDAP</text>
+        <text x={stage.x + stage.w / 2} y={stage.y + 25} textAnchor="middle" className="stage-label">{cols < 2 ? "STAGE" : "STAGE  /  MANDAP"}</text>
       </g>
 
       <g aria-hidden="true">
@@ -138,13 +139,13 @@ export function VenueMap(p: Props) {
         const isAlert = alerts.has(t.id);
         const open = before < t.capacity;
         const quiet = !open && !isChanged && !isAlert && selected !== t.id;
-        const dim = !!(highlightOnlyChanged && proposed && !isChanged);
-        const seats = seatsFor(t, proposed ? before - out : before, proposed ? inn : 0);
+        const dim = !!(highlightOnlyChanged && changed.size && proposed && !isChanged && selected !== t.id);
+        const seats = seatsFor(t, proposed ? before - out : before, proposed ? inn : 0, p.wheelchairUse[t.id] ?? 0);
         const fill = t.warmth === "warm" ? "url(#tableWarm)" : t.warmth === "sheltered" ? "url(#tableSheltered)" : "url(#tableDraughty)";
         const label =
           `${t.id}, ${WARMTH_LABEL[t.warmth]}, ${t.wheelchairSpaces} wheelchair place${t.wheelchairSpaces === 1 ? "" : "s"}, ` +
           `${before} of ${t.capacity} seated` + (isAlert ? ", needs attention" : "") +
-          (proposed && after !== before ? `, proposed ${after}: ${out} leave, ${inn} arrive` : "");
+          (proposed && isChanged ? `, proposed ${after}: ${out} leave, ${inn} arrive` : "");
         return (
           <g
             key={t.id}
@@ -166,7 +167,7 @@ export function VenueMap(p: Props) {
                   key={i}
                   cx={cx + SEAT_RING * Math.cos(a)}
                   cy={cy + SEAT_RING * Math.sin(a)}
-                  r={SEAT_R}
+                  r={Math.min(SEAT_R, 98 / seats.length)}
                   className={`seat ${s}`}
                 />
               );
@@ -181,7 +182,7 @@ export function VenueMap(p: Props) {
               return (
                 <>
                   {warm && <path d={FLAME} transform={`translate(${cx}, ${idY - (occ ? 19 : 20)}) scale(0.82)`} className="tbl-flame" />}
-                  <text x={cx} y={idY} textAnchor="middle" className="tbl-id">{t.id}</text>
+                  <text x={cx} y={idY} textAnchor="middle" className="tbl-id" textLength={t.id.length > 5 ? 44 : undefined} lengthAdjust="spacingAndGlyphs">{t.id.length > 7 ? t.id.slice(0,6) + "…" : t.id}</text>
                   {occ && <text x={cx} y={idY + 12} textAnchor="middle" className={`tbl-occ ${open && !proposed ? "free" : ""}`}>{occ}</text>}
                 </>
               );
@@ -205,7 +206,7 @@ export function VenueMap(p: Props) {
       })}
 
       <g aria-hidden="true" className="moves-layer">
-        {moves.map((m) => {
+        {(moves.length > 10 ? moves.filter(m => selected && (m.to === selected || m.from === selected)).slice(0, 6) : moves).map((m) => {
           const to = byId.get(m.to);
           if (!to) return null;
           const a = m.from ? centre(byId.get(m.from)!) : entrance;
@@ -218,7 +219,7 @@ export function VenueMap(p: Props) {
             my = b.cy + 88;
           } else if (sameRow) {
             mx = (a.cx + b.cx) / 2;
-            my = Math.min(a.cy, b.cy) - (70 + 0.26 * Math.abs(b.cx - a.cx));
+            my = Math.min(a.cy, b.cy) - Math.min(112, 70 + 0.26 * Math.abs(b.cx - a.cx));
           } else {
             const dx0 = b.cx - a.cx, dy0 = b.cy - a.cy, l0 = Math.hypot(dx0, dy0) || 1;
             mx = (a.cx + b.cx) / 2 - (dy0 / l0) * 46;

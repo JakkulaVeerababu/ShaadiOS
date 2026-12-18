@@ -24,7 +24,7 @@ All guest data in this repository is fictional.
 4. **Every plan is checked twice.** A separate validator recounts all 400 guests before a
    proposal gets an ID and again at approval.
 5. **Runs on AWS tooling, locally, for ₹0.** Python Lambda in a SAM container, DynamoDB Local,
-   OR-Tools CP-SAT. Run record: [`docs/evidence/sam-local-2026-12-17.md`](docs/evidence/sam-local-2026-12-17.md).
+   OR-Tools CP-SAT. Run record: [`docs/evidence/sam-local-2026-12-18.md`](docs/evidence/sam-local-2026-12-18.md).
 
 ## How it fits together
 
@@ -61,16 +61,19 @@ flowchart LR
 | Handoff | The usher view shows only approved destinations in a workable order. No drafts, rules or needs. |
 | Cancellation | "Cancel attendance…" (with confirmation) frees the party's places in the approved chart; the same repair flow then uses them. With the late family confirmed and the college friends cancelled: **4 moves instead of 6**. |
 | Venue change | Open a table and record what the venue team reports (heater failed, fewer places, table unusable). The chart is kept, affected guests are flagged on a banner and the map, and settled guests move only through an approved plan. T01's heater failing: "Dadi and companion are promised T01, which is no longer warm" plus a tested option to release that promise (2 moves to warm T02). |
-| CSV import | `scripts/import_csv.py tables.csv guests.csv` builds an event file; the app's "Check a guest list" panel checks sheets without saving. Problems are listed by file, row and column with a fix. Sample sheets in `examples/csv/` round-trip exactly to the demo wedding. |
+| CSV import | Choose **New wedding** to download templates or load the sample sheets. Check both files, see errors by file, row and column, then create a separate wedding. Choose whether unseated guests are confirmed or pending. The browser remembers the last five wedding links. Creation is limited to the local API. |
+| Compare | Switch the map between current and proposed seats. After changing inputs and solving again, compare proposed moves, new assignments, total seated and unmet warmth wishes with the last successful proposal in this tab. |
+| Explore and export | Zoom the hall, search by table ID, filter by availability or access and browse guests by status or need. **Export chart** downloads only saved assignments by table, guest ID and name. Invalid or known outdated charts cannot be exported. |
+| Paused directions | An unsafe or out-of-date chart pauses the usher view. After a correction, refresh the latest revision to see approved instructions. |
 | Solver evidence | Each proposal opens a "How we know this is right" panel: how the search was narrowed (131 parties, 128 fixed by promises, 114 table options ruled out, 6 real choices), the proven lower bound from CP-SAT, and the seven rules the independent checker verified with counts. |
 | Live awareness | Every open tab checks for newer revisions every 4 seconds. When another organiser saves, a banner names the change ("Locked College friends at T02.") and says the open proposal can no longer be approved. The server still enforces this with HTTP 409. |
 | Activity history | Each saved revision adds one short line (confirm, lock, split, cancel, venue change, approval), newest first, capped at 40 entries. Lines say what changed, never anyone's needs. |
 | Usher languages | The usher sheet switches between English, हिन्दी and తెలుగు, remembered on that device. Names and table numbers are never translated. The translations have not been reviewed by a native speaker on the team yet. |
-| Guest and rule editing | Edit a guest's needs (requires warmth, requires a wheelchair place, prefers warmth), add a walk-in to a party or as a new party, and add or remove a sit-apart rule. No reason is stored. A new need on a seated guest flags their table and goes through the same repair: explanation, tested release, plan, approval. |
+| Guest and rule editing | Correct a name or edit a guest's needs (requires warmth, requires a wheelchair place, prefers warmth), add a walk-in to a party or as a new party, and add or remove a sit-apart rule. No reason is stored. A new need on a seated guest flags their table and goes through the same repair: explanation, tested release, plan, approval. |
 | Checked against the design document | `examples/reference/` holds the dataset and expected results written before any code. `tests/test_reference_dataset.py` reproduces all four scenarios, including the number of distinct best plans (1, 2, 0, 2), counted by brute force with the independent validator only. |
 | Chart from scratch | A test seats all 400 guests from an empty chart with every rule met, so the same engine also plans a first seating. |
-| Landing page | A first visit opens a one-screen introduction with the example drawn and animated; "About" brings it back. `#plan` or `?event=` in the address goes straight to the planner, which is how the recording should start. |
-| Larger weddings | Generated 500- and 1,000-place weddings are benchmarked. For large models a quick first plan (parties stay put or use tables that already have gaps) seeds the full search, so the app always has a checked plan to show within the time limit. |
+| Welcome page | Start at [the illustrated introduction](http://localhost:5173/#welcome), switch between the original and repaired tables, open a demo, or import a new wedding. **About** brings the introduction back. |
+| Larger weddings | CP-SAT starts with a candidate assignment when one is available. The app distinguishes a proven minimum, a feasible plan, an impossible request and a search that timed out without an answer. |
 
 ## Run it locally
 
@@ -78,19 +81,22 @@ Requirements: Python 3.12, Node 20+. Docker and AWS SAM CLI for the AWS path.
 
 ```powershell
 pip install -r backend/requirements-dev.txt
-python scripts/seed.py --reset
-cd backend; python -m shaadios.devserver --port 3000
+python scripts/seed.py --if-missing
+Set-Location backend
+python -m shaadios.devserver --port 3000
 ```
 
 In a second terminal:
 
 ```powershell
-cd web; npm install; npm run dev
+Set-Location web
+npm ci
+npm run dev
 ```
 
-Open http://localhost:5173. The usher view (with a printable sheet) is at http://localhost:5173/#usher.
+Open the [planner](http://localhost:5173/#plan), [new wedding](http://localhost:5173/#import) or [printable usher sheet](http://localhost:5173/#usher).
 The footer shows which storage the API is really using.
-Open a second tab to try two organisers at once. Re-run `python scripts/seed.py --reset` to start over, and `python scripts/seed.py --delete winter-wedding-demo` to delete demo state after use.
+For an isolated rehearsal, use **New wedding → Use sample sheets → Check sheets**, keep the pending RSVPs and click **Create wedding**. Open the resulting URL in both tabs. When using file storage, run `python scripts/seed.py --delete EVENT_ID` from the root to remove that wedding after use.
 
 ### Local AWS path (SAM CLI + DynamoDB Local)
 
@@ -101,23 +107,30 @@ in DynamoDB Local on a private Docker network:
 ./scripts/local-aws.ps1
 ```
 
+Run this instead of the Python dev server. Leave it running and start the web client in a second terminal. The launcher preserves any existing demo in a running DynamoDB Local instance. The default Docker database uses in-memory storage, so stopping its container clears local weddings. Use fictional records only.
+
 Local mode refuses any non-local DynamoDB endpoint and uses dummy credentials.
 The dev server above builds the identical API Gateway event and is a fallback when
 Docker is unavailable. Nothing here is deployed to the cloud.
 
 ## Tests
 
+The 18 December run passed 75 pytest tests, 15 Vitest tests and 15 Chromium browser tests. The production build also passed.
+
 ```powershell
 python -m pytest -q
-cd web; npm test
-cd web; npx playwright test
+Set-Location web
+npm test
+npm run build
+npx playwright install chromium
+npx playwright test
 ```
 
 Playwright starts its own seeded in-memory API (port 3100) and Vite (port 5174),
 then runs the full two-tab journey: confirm, six moves, a second organiser's lock,
 the rejected stale approval, the conflict and tested remedy, consented split, four
 moves, approval, reload and usher view. A second test checks keyboard operation.
-`SHOTS=1 npx playwright test` refreshes the images in `docs/screenshots/`.
+`$env:SHOTS="1"` followed by `npx playwright test` refreshes the images in `docs/screenshots/`.
 
 The pytest suite covers the three worked outcomes from the brief, solver results
 against exhaustive search on tiny cases, tampered proposals (moved lock, broken
@@ -141,6 +154,10 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Screenshots
 
+| Importing checked sheets |
+|---|
+| ![New wedding from checked sample sheets](docs/screenshots/17-import.png) |
+
 | Landing page |
 |---|
 | ![](docs/screenshots/00-landing.png) |
@@ -163,14 +180,14 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Limitations
 
-- The SAM + DynamoDB Local path was run end to end on 17 December 2026 (see `docs/evidence/sam-local-2026-12-17.md`). The automated Playwright tests use the same handler through the plain local server, not SAM.
+- The SAM + DynamoDB Local path was run end to end on 18 December 2026 (see [local verification](docs/evidence/sam-local-2026-12-18.md)). The automated Playwright tests use the same handler through the plain local server, not SAM.
 - No usability session has been run yet (template in `docs/usability-session.md`).
 - Local demonstration only: no authentication or per-event authorisation. A two-tab demo does not establish multi-user access control.
-- The reference case has few movable guests. `scripts/scale_benchmark.py` adds generated 500- and 1,000-place weddings (`docs/evidence/scale-2026-12-17.json`): up to 500 places every case was proven fewest within 4.4 s (95th percentile). At 1,000 places with half or all parties movable, the app returns a checked 6-move plan in about 5.3 s but cannot always prove it is the fewest; it says so ("Fewer moves may be possible"). Fictional data on one laptop, not a general performance claim.
+- The reference wedding has few movable guests. The [latest generated trials](docs/evidence/scale-2026-12-18.json) used 500 or 1,000 places. All 18 plans passed independent validation. For the hardest 1,000-place case with 984 movable guests, the median time was 5.113 s. The solver found a six-move plan without proving the minimum. These results describe one computer and a specific pattern of disruptions.
 - No cloud deployment. `infra/cloud-template.yaml` and `docs/cloud-deploy.md` are written and pass `sam validate --lint`, but have never been deployed.
 - Warmth and access come from the venue team; a coordinate on the drawing cannot verify an aisle or a route.
 - A valid final layout does not by itself guarantee a walking sequence; swaps with no free place are flagged for coordination.
 
 ## AI tools
 
-Code in this repository was written with help from Claude (Claude Code). The app needs no AI service at runtime.
+Claude Code and OpenAI Codex assisted with implementation and testing. OpenAI ImageGen created the winter garden artwork in `web/public/garden.webp`. The interface uses Lucide icons and locally served Fraunces and Inter fonts. The [web client notices](web/public/third-party-notices.txt) include the bundled font, icon and React licences. The app needs no AI service at runtime.

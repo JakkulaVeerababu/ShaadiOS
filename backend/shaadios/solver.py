@@ -33,6 +33,7 @@ class GroupInfo:
     needs_warmth: bool
     locked_table: str | None
     prefers: int  # members who prefer (but do not require) warmth
+    lock_conflict: bool = False
 
 
 @dataclass
@@ -65,8 +66,7 @@ def build_groups(state: EventState) -> dict[str, GroupInfo]:
             locked_table=next(iter(locked)) if len(locked) == 1 else None,
             prefers=sum(guests[i].prefersWarmth and not guests[i].needsWarmth for i in ids),
         )
-        if len(locked) > 1 or None in locked:
-            out[gid].locked_table = "__CONFLICT__"
+        out[gid].lock_conflict = len(locked) > 1 or None in locked
     return out
 
 
@@ -88,10 +88,11 @@ def move_cost(state: EventState, g: GroupInfo, table: str) -> int:
 
 def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> SolveResult:
     started = time.perf_counter()
+    deadline = started + time_limit
     groups = build_groups(state)
     tables = state.table_map()
 
-    if any(g.locked_table == "__CONFLICT__" for g in groups.values()):
+    if any(g.lock_conflict for g in groups.values()):
         return SolveResult("MODEL_INVALID", note="A group has locked members at different tables.")
 
     # Fixed groups consume capacity up front and get no variables.
@@ -115,6 +116,9 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
                            note="Locked guests already exceed a table's places.")
 
     movable = [g for g in groups.values() if g.id not in fixed]
+    # Imported charts can have one promised seat in a party that is spread
+    # over multiple tables. The others must move to the promised table.
+    fixed_moves = sum(move_cost(state, groups[gid], tid) for gid, tid in fixed.items())
     options_for: dict[str, list[str]] = {}
     for g in movable:
         options = [t for t in eligible_tables(state, g) if free[t] >= len(g.members)
@@ -167,7 +171,7 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
             for t in tables:
                 if (ga, t) in x and (gb, t) in x:
                     model.Add(x[ga, t] + x[gb, t] <= 1)
-        expr = sum(move_cost(state, groups[gid], t) * v for (gid, t), v in x.items())
+        expr = fixed_moves + sum(move_cost(state, groups[gid], t) * v for (gid, t), v in x.items())
         model.Minimize(expr)
         return model, x, expr
 
@@ -178,8 +182,7 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
     # The final answer and any proof still come from the full model.
     warm_start = None
     chosen: dict[str, str] = {}
-    main_limit = time_limit
-    if len(x) > 2000:
+    if len(x) > 2000 and state.assignments and time.perf_counter() < deadline:
         gaps = {t.id for t in state.tables
                 if sum(1 for tid in state.assignments.values() if tid == t.id) < t.capacity}
         small = {}
@@ -189,7 +192,7 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
             small[g.id] = keep or options_for[g.id]
         m2, x2, _ = build(small)
         s2 = cp_model.CpSolver()
-        s2.parameters.max_time_in_seconds = min(1.0, time_limit / 4)
+        s2.parameters.max_time_in_seconds = max(0.0, min(1.0, time_limit / 4, deadline - time.perf_counter()))
         s2.parameters.num_search_workers = workers
         s2.parameters.random_seed = 7
         if s2.Solve(m2) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
@@ -197,15 +200,14 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
             for (gid, t), v in x.items():
                 model.AddHint(v, chosen.get(gid) == t)
             warm_start = int(round(s2.ObjectiveValue()))
-        main_limit = max(0.5, time_limit - (time.perf_counter() - started))
 
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = main_limit
+    solver.parameters.max_time_in_seconds = max(0.0, deadline - time.perf_counter())
     solver.parameters.num_search_workers = workers
     solver.parameters.random_seed = 7
     code = solver.Solve(model)
     status = STATUS.get(code, "UNKNOWN")
-    possible = sum(1 for g in movable for t in state.tables)
+    possible = len(movable) * len(state.tables)
     stats = {
         "groups": len(groups),
         "lockedGroups": len(fixed),
@@ -265,17 +267,19 @@ def solve(state: EventState, time_limit: float = 5.0, workers: int = 4) -> Solve
 
     result.unmet_preferences = unmet_for(assignments)
 
-    remaining = time_limit - (time.perf_counter() - started)
-    if status == "OPTIMAL" and remaining > 0.05:
+    if status == "OPTIMAL" and deadline - time.perf_counter() > 0.05:
         model.Add(moves_expr == best_moves)
         model.ClearObjective()
         unmet = sum(g.prefers * v for (gid, t), v in x.items()
                     for g in [groups[gid]] if tables[t].warmth != "warm")
         model.Minimize(unmet)
+        # CP-SAT rejects duplicate hints. Replace the neighbourhood hint
+        # with the best full assignment before optimising comfort.
+        model.ClearHints()
         for (gid, t), v in x.items():
             model.AddHint(v, assignments[groups[gid].members[0]] == t)
         s2 = cp_model.CpSolver()
-        s2.parameters.max_time_in_seconds = remaining
+        s2.parameters.max_time_in_seconds = max(0.0, deadline - time.perf_counter())
         s2.parameters.num_search_workers = workers
         s2.parameters.random_seed = 7
         c2 = s2.Solve(model)

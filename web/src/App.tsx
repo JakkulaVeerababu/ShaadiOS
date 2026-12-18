@@ -3,7 +3,7 @@ import { api, ApiError, EVENT_ID } from "./api";
 import { Activity } from "./Activity";
 import { Landing } from "./Landing";
 import { ConfirmDialog } from "./Dialogs";
-import { Celebration, CountUp, Shortcuts } from "./Flourish";
+import { Celebration, Shortcuts } from "./Flourish";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
 import { ImportCheck } from "./ImportCheck";
 import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
@@ -11,6 +11,9 @@ import { ProposalPanel } from "./ProposalPanel";
 import type { Command, EventView, Handoff, Proposal, Remedy, Table } from "./types";
 import { VenueMap } from "./VenueMap";
 import { LANGS, USHER_TEXT, type Lang } from "./usherText";
+
+import { Overview, ExportChart, TableGuide, NextStep, useDialogFocus, wheelchairUse } from "./PlanningTools";
+import { ArrowLeft, Minus, Plus, Scan, FilePlus2 } from "lucide-react";
 
 type Notice = { tone: "ok" | "warn" | "bad"; text: string } | null;
 type Pending = {
@@ -25,7 +28,7 @@ type Pending = {
 
 function commandText(c: Command, names: Record<string, string> | undefined, rev: number): string {
   if (c.type === "updateTable") return `Venue change for ${c.tableId} saved as revision ${rev}. Find a plan to repair the chart.`;
-  if (c.type === "updateGuest") return `Seating needs saved as revision ${rev}. Anyone whose seat no longer fits is flagged.`;
+  if (c.type === "updateGuest") return `Guest details saved as revision ${rev}. Anyone whose seat no longer fits is flagged.`;
   if (c.type === "addGuest") return `${c.label} added and waiting for a table (revision ${rev}). Find a plan to seat them.`;
   if (c.type === "addSeparation") return `Sit-apart rule saved as revision ${rev}.`;
   if (c.type === "removeSeparation") return `Sit-apart rule removed (revision ${rev}).`;
@@ -89,7 +92,19 @@ function useNarrow() {
 export default function App() {
   const [ev, setEv] = useState<EventView | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [busy, setBusy] = useState<false | "solving" | "saving">(false);
+  // Preserve only totals for a side-by-side comparison. A stale proposal cannot be reapplied.
+  const lastTotals = useRef<Pick<Proposal, "baseRevision" | "counts" | "unmetPreferences"> | null>(null);
+  const [comparison, setComparison] = useState<typeof lastTotals.current>(null);
+  const preview = (p: Proposal) => {
+    if (p.proposalId && p.counts) {
+      const { baseRevision, counts, unmetPreferences } = p;
+      const last = lastTotals.current;
+      if (last?.baseRevision !== baseRevision) setComparison(last);
+      lastTotals.current = { baseRevision, counts, unmetPreferences };
+    }
+    setProposal(p);
+  };
+  const [busy, setBusy] = useState<false | "solving" | "saving" | "loading" | "approving">(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [stale, setStale] = useState<number | null>(null);
   const [offline, setOffline] = useState(false);
@@ -100,10 +115,12 @@ export default function App() {
   const [welcome, setWelcome] = useState(() =>
     location.hash === "#welcome" ||
     (!location.hash && !new URLSearchParams(location.search).has("event") && !localStorage.getItem("shaadios-welcomed")));
-  const openFromLanding = (to: "plan" | "usher") => {
+  const [importing, setImporting] = useState(location.hash === "#import");
+  const [zoom, setZoom] = useState(100);
+  const [original, setOriginal] = useState(false);
+  const openFromLanding = (to: "plan" | "usher" | "import") => {
     localStorage.setItem("shaadios-welcomed", "1");
-    setWelcome(false);
-    location.hash = to === "usher" ? "#usher" : "#plan";
+    location.hash = to;
     window.scrollTo(0, 0);
   };
   const [handoff, setHandoff] = useState<Handoff | null>(null);
@@ -146,12 +163,19 @@ export default function App() {
   // On a narrow phone, lead with the move list and let the organiser expand the map.
   useEffect(() => {
     setMapOpen(!(narrow && proposal));
+    setOriginal(false);
+    if (proposal) {
+      const decision = document.querySelector<HTMLElement>(".decision");
+      if (decision && (narrow || decision.getBoundingClientRect().top < 0)) decision.scrollIntoView({block:"start"});
+    }
   }, [narrow, proposal]);
 
   const refresh = useCallback(async () => {
     try {
       const e = await api.getEvent();
       setEv(e);
+      setProposal(p => p?.baseRevision === e.revision ? p : null);
+      say(null);
       setOffline(false);
       setStale(null);
       return e;
@@ -166,6 +190,18 @@ export default function App() {
     refresh();
   }, [refresh]);
 
+  // Keep the old revision read-only until its replacement has fully loaded.
+  const blocked = !!busy || offline || stale !== null;
+  const reloadChart = async () => {
+    if (busy) return;
+    setBusy("loading");
+    try {
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // Live awareness: notice when another organiser saves, without replacing what is on screen.
   const revRef = useRef<number | null>(null);
   revRef.current = ev?.revision ?? null;
@@ -177,7 +213,7 @@ export default function App() {
       try {
         const latest = await api.getEvent();
         if (revRef.current !== null && latest.revision > revRef.current) setRemote(latest);
-      } catch { /* the offline banner is handled by user actions */ }
+      } catch { if (!busyRef.current) setOffline(true); }
     };
     const t = setInterval(tick, 4000);
     return () => clearInterval(t);
@@ -191,21 +227,39 @@ export default function App() {
 
   useEffect(() => {
     const onHash = () => {
+      if (location.hash === "#main") return;
       setView(location.hash === "#usher" ? "usher" : "plan");
       setWelcome(location.hash === "#welcome");
+      setImporting(location.hash === "#import");
+      setPending(null);
+      setShowKeys(false);
+      setSplit(null);
+      window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
   useEffect(() => {
-    if (view === "usher") api.handoff().then(setHandoff).catch((e) => say({ tone: "bad", text: e.message }));
-  }, [view, ev?.revision]);
+    setHandoff(null);
+    if (view !== "usher" || !ev || offline || remote || stale !== null) return;
+    let active = true;
+    api.handoff().then(sheet => {
+      if (active) setHandoff(sheet);
+    }).catch(e => {
+      if (active) {
+        setOffline(true);
+        say({ tone: "bad", text: e.message });
+      }
+    });
+    return () => { active = false; };
+  }, [view, ev?.revision, offline, remote, stale]);
 
   const handleError = (err: unknown) => {
     if (err instanceof ApiError && err.status === 409) {
       const current = (err.details as { currentRevision?: number } | undefined)?.currentRevision ?? null;
       setStale(current);
+      requestAnimationFrame(() => document.querySelector(".banner.warn")?.scrollIntoView({ block: "center" }));
       setAnnounce(err.message);
     } else if (err instanceof ApiError && err.status === 0) {
       setOffline(true);
@@ -222,29 +276,35 @@ export default function App() {
     }
   };
 
-  const runCommand = async (c: Command) => {
-    if (!ev) return;
+  const runCommand = async (c: Command): Promise<boolean> => {
+    if (!ev || blocked) return false;
     setBusy("saving");
     try {
       const next = await api.command(ev.revision, c);
       setEv(next);
       setProposal(null);
       say({ tone: "ok", text: commandText(c, ev.groupNames, next.revision) });
+      if (c.type === "confirmGroup" || c.type === "splitGroup") {
+        setSelectedGroup(null);
+        requestAnimationFrame(() => document.getElementById("solve")?.focus());
+      }
+      return true;
     } catch (err) {
       handleError(err);
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
   const findPlan = async () => {
-    if (!ev || busy) return;
+    if (!ev || blocked) return;
     setBusy("solving");
     say(null);
     setAnnounce("Calculating a plan…");
     try {
       const p = await api.propose(ev.revision);
-      setProposal(p);
+      preview(p);
       setAnnounce(`${p.message}${p.moveCount !== undefined ? ` ${p.moveCount} existing guests would move.` : ""}`);
       const remedy = p.explanation?.remedies[0];
       if (remedy) setSelectedGroup(remedy.groupId);
@@ -261,11 +321,14 @@ export default function App() {
     setBusy("saving");
     try {
       let current = ev;
-      for (const gid of groupIds) current = await api.command(current.revision, { type: "unlockGroup", groupId: gid });
-      setEv(current);
+      for (const gid of groupIds) {
+        current = await api.command(current.revision, { type: "unlockGroup", groupId: gid });
+        setEv(current);
+        setProposal(null);
+      }
       setBusy("solving");
       const p = await api.propose(current.revision);
-      setProposal(p);
+      preview(p);
       say({ tone: "ok", text: `Released the promise to ${groupIds.map((g) => groupName(g, ev.groupNames)).join(" and ")} (revision ${current.revision}). Review the new plan before approving.` });
     } catch (err) {
       handleError(err);
@@ -301,7 +364,7 @@ export default function App() {
       consent: "The family has told us they are not coming.",
       confirmLabel: "Cancel attendance",
       tone: "danger",
-      action: () => runCommand({ type: "cancelGroup", groupId }),
+      action: async () => { await runCommand({ type: "cancelGroup", groupId }); },
     });
   };
 
@@ -317,17 +380,19 @@ export default function App() {
       body: `${t.id}: ${parts.join(", ")}. The approved chart stays as it is; anyone whose seat no longer meets their needs is flagged, and settled guests are only moved by a plan you approve.`,
       consent: "The venue team has confirmed this change.",
       confirmLabel: "Save venue change",
-      action: () => runCommand({ type: "updateTable", tableId: t.id, ...change }),
+      action: async () => { await runCommand({ type: "updateTable", tableId: t.id, ...change }); },
     });
   };
 
   const approve = async () => {
-    if (!ev || !proposal?.proposalId || busy) return;
-    setBusy("saving");
+    if (!ev || !proposal?.proposalId || blocked) return;
+    setBusy("approving");
     try {
       const next = await api.approve(ev.revision, proposal.proposalId);
       setEv(next);
       setProposal(null);
+      lastTotals.current = null;
+      setComparison(null);
       if (!next.alreadyApplied) setCelebrate((n) => n + 1);
       say({
         tone: "ok",
@@ -355,19 +420,21 @@ export default function App() {
   const findRef = useRef(findPlan);
   findRef.current = findPlan;
   const modalOpen = !!(pending || split || showKeys);
+  useDialogFocus(modalOpen);
   useEffect(() => {
+    if (welcome || importing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       const typing = !!el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
-      if (e.key === "?" && !typing) { e.preventDefault(); setShowKeys((s) => !s); return; }
+      if (e.key === "?" && !typing && (!modalOpen || showKeys)) { e.preventDefault(); setShowKeys((s) => !s); return; }
       if (modalOpen || typing) return;
       if (e.key === "/") {
         e.preventDefault();
-        if (location.hash === "#usher") location.hash = "#plan";
+        if (view === "usher") location.hash = "#plan";
         setTimeout(() => document.getElementById("guest-search")?.focus(), 0);
       } else if (e.key === "f" || e.key === "F") {
-        if (location.hash !== "#usher") { e.preventDefault(); findRef.current(); }
+        if (view !== "usher") { e.preventDefault(); findRef.current(); }
       } else if (e.key === "u" || e.key === "U") {
         location.hash = "#usher";
       } else if (e.key === "p" || e.key === "P") {
@@ -379,7 +446,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [modalOpen]);
+  }, [modalOpen, welcome, importing, showKeys, view]);
 
   const approvedOcc = useMemo(() => (ev ? occupancy(ev.guests, ev.tables) : {}), [ev]);
   const proposedOcc = useMemo(() => (ev && proposal?.assignments ? proposedOccupancy(ev, proposal) : null), [ev, proposal]);
@@ -388,25 +455,36 @@ export default function App() {
   const labels = useMemo(() => Object.fromEntries((ev?.guests ?? []).map((g) => [g.id, g.label])), [ev]);
   const hasPending = useMemo(() => !!ev && [...groupsOf(ev.guests).values()].some((gs) => gs.some((g) => !g.confirmed)), [ev]);
 
-  if (welcome) {
-    return (
-      <div className="app">
-        <Landing onOpen={openFromLanding} />
-      </div>
-    );
-  }
+  const pickTable = (id: string) => {
+    setSelectedTable(id);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".roster")?.focus());
+  };
+  if (welcome) return <Landing onOpen={openFromLanding} />;
+  if (importing) return <main className="import-page">
+    <header>
+      <a href="#welcome" className="wordmark"><img src="/lotus.svg" alt=""/>ShaadiOS</a>
+      <a href="#plan" className="linkish"><ArrowLeft size={16} aria-hidden/>Back to planner</a>
+    </header>
+    <h1>Start a new wedding</h1>
+    <p>Bring your venue and guest lists together. Each wedding has its own chart and local link.</p>
+    <ImportCheck initialOpen />
+  </main>;
 
   if (!ev) {
     return (
       <main className="splash">
-        <div className="monogram big" aria-hidden="true">S</div>
+        <img src="/lotus.svg" alt="" width={76} />
         <h1>ShaadiOS</h1>
         <p role="status" className="muted">
           {offline
-            ? "Cannot reach the local planning service. Start it with: python -m shaadios.devserver"
-            : "Opening the seating chart…"}
+            ? "Cannot reach the local planning service. Check that the API is running and try again."
+            : notice?.text ?? "Opening the seating chart…"}
         </p>
-        {!offline && (
+        {offline || notice ? <div className="row-actions">
+          <button className="btn btn-primary" onClick={reloadChart} disabled={!!busy}>Retry</button>
+          <a className="btn btn-secondary" href="?event=winter-wedding-demo#plan">Open the demo wedding</a>
+          <a className="btn btn-secondary" href="#import">New wedding</a>
+        </div> : (
           <div className="skeleton" aria-hidden="true">
             <div className="sk-row">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="sk sk-stat" />)}</div>
             <div className="sk-row"><span className="sk sk-hall" /><span className="sk sk-side" /></div>
@@ -417,6 +495,7 @@ export default function App() {
   }
 
   const steps = journey(ev, proposal, hasPending);
+  const mapColumns = Math.max(...ev.tables.map(t => t.x)) + 2;
   const roster = selectedTable ? ev.guests.filter((g) => g.table === selectedTable && g.confirmed) : [];
   const arriving = selectedTable && proposal?.assignments
     ? ev.guests.filter((g) => proposal.assignments![g.id] === selectedTable && g.table !== selectedTable)
@@ -425,13 +504,16 @@ export default function App() {
 
   return (
     <div className="app">
-      <a href="#main" className="skip">Skip to planning</a>
+      <a href="#main" className="skip" onClick={e=>{
+        e.preventDefault();
+        document.getElementById("main")?.focus();
+      }}>{view === "plan" ? "Skip to planning" : "Skip to instructions"}</a>
       <header className="masthead">
         <div className="brand">
-          <div className="monogram" aria-hidden="true">S</div>
+          <img src="/lotus.svg" width={42} height={42} alt="" />
           <div>
             <h1>ShaadiOS</h1>
-            <p>{ev.name}</p>
+            <p title={ev.name}>{ev.name}</p>
           </div>
         </div>
         <ol className="journey" aria-label="Progress">
@@ -446,31 +528,18 @@ export default function App() {
           <a href="#welcome" className="seg-about">About</a>
           <a href="#plan" aria-current={view === "plan" ? "page" : undefined}>Planner</a>
           <a href="#usher" aria-current={view === "usher" ? "page" : undefined}>Usher</a>
+          <a href="#import"><FilePlus2 size={15} aria-hidden/>New wedding</a>
         </nav>
       </header>
 
-      {view === "plan" && <section className="stats" aria-label="Wedding overview">
-        <div className="stat rev">
-          <span className="stat-label">Approved revision</span>
-          <span className="stat-num"><CountUp value={ev.revision} /></span>
-          <span className="stat-sub">last saved chart</span>
-        </div>
-        <div className="stat"><span className="stat-label">Confirmed</span><span className="stat-num"><CountUp value={ev.counts.confirmed} /></span><span className="stat-sub">of {ev.counts.confirmed + ev.counts.pending} invited</span></div>
-        <div className="stat"><span className="stat-label">Seated</span><span className="stat-num"><CountUp value={ev.counts.assigned} /></span><span className="stat-sub">of {ev.counts.places} places</span></div>
-        <div className={`stat ${ev.counts.waiting ? "attn" : "calm"}`}>
-          <span className="stat-label">Waiting</span>
-          <span className="stat-num"><CountUp value={ev.counts.waiting} /></span>
-          <span className="stat-sub">{ev.counts.waiting ? "need a table" : "everyone placed"}</span>
-        </div>
-        <div className="stat"><span className="stat-label">Locked</span><span className="stat-num"><CountUp value={ev.counts.locked} /></span><span className="stat-sub">promised places</span></div>
-      </section>}
+      {view === "plan" && <Overview ev={ev} />}
 
-      <div className="sr-only" aria-live="assertive" role="status">{announce}</div>
+      <div className="sr-only" aria-live="assertive" role="status">{view === "plan" ? announce : ""}</div>
 
       {offline && (
         <div className="banner bad" role="alert">
           <strong>Offline.</strong> Showing the last loaded chart (revision {ev.revision}); it may be outdated.
-          <button type="button" className="btn btn-secondary btn-sm" onClick={refresh}>Retry</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={reloadChart} disabled={!!busy}>Retry</button>
         </div>
       )}
       {stale !== null && (
@@ -479,8 +548,8 @@ export default function App() {
           <span>
             <strong>Another organiser saved a change.</strong> Revision {stale} is now current; you were looking at revision {ev.revision}. Nothing of yours was saved.
           </span>
-          <button type="button" className="btn btn-primary btn-sm" onClick={async () => { setProposal(null); await refresh(); say(null); }}>
-            Load revision {stale}
+          <button type="button" className="btn btn-primary btn-sm" onClick={reloadChart} disabled={!!busy}>
+            {busy === "loading" ? "Loading chart…" : `Load revision ${stale}`}
           </button>
         </div>
       )}
@@ -489,11 +558,11 @@ export default function App() {
           <span className="live-dot" aria-hidden="true" />
           <span>
             <strong>Another organiser just saved revision {remote.revision}.</strong>{" "}
-            {(remote.history ?? []).filter((h) => h.revision > ev.revision).map((h) => h.text).reverse().join(" ")}
-            {proposal?.proposalId ? ` Your proposal from revision ${proposal.baseRevision} can no longer be approved.` : ""}
+            {view === "plan" && (remote.history ?? []).filter((h) => h.revision > ev.revision).map((h) => h.text).reverse().join(" ")}
+            {view === "plan" && proposal?.proposalId ? ` Your proposal from revision ${proposal.baseRevision} can no longer be approved.` : ""}
           </span>
           <button type="button" className="btn btn-primary btn-sm"
-            onClick={() => { setEv(remote); setProposal(null); setRemote(null); say(null); }}>
+            disabled={!!busy} onClick={() => { setEv(remote); setProposal(null); setRemote(null); say(null); }}>
             Show revision {remote.revision}
           </button>
         </div>
@@ -502,23 +571,23 @@ export default function App() {
         <div className="banner attention" role="alert">
           <span className="banner-icon" aria-hidden="true">!</span>
           <div>
-            <strong>The approved chart no longer fits the venue.</strong>
+            <strong>The approved chart needs attention.</strong>
             <ul>
               {ev.attention!.map((a, i) => (
                 <li key={i}>
                   {a.message}{a.locked ? " Includes guests promised this table." : ""}{" "}
-                  <button type="button" className="linkish" onClick={() => setSelectedTable(a.table)}>Open {a.table}</button>
+                  <button type="button" className="linkish" onClick={() => pickTable(a.table)}>Open {a.table}</button>
                 </li>
               ))}
             </ul>
           </div>
           {!proposal && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={findPlan} disabled={!!busy}>Find a plan</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={findPlan} disabled={blocked}>Find a plan</button>
           )}
         </div>
       )}
-      {notice && notice.tone !== "ok" && stale === null && <div className={`banner ${notice.tone}`} role="alert">{notice.text}</div>}
-      {notice?.tone === "ok" && (
+      {view === "plan" && notice && notice.tone !== "ok" && stale === null && !offline && <div className={`banner ${notice.tone}`} role="alert">{notice.text}</div>}
+      {view === "plan" && notice?.tone === "ok" && (
         <div className="toast" role="status">
           <span className="toast-icon" aria-hidden="true">✓</span>{notice.text}
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setNotice(null)}>✕</button>
@@ -526,11 +595,11 @@ export default function App() {
       )}
 
       {view === "usher" ? (
-        <main id="main" className="usher">
+        <main id="main" tabIndex={-1} className="usher">
           <section className="card usher-card">
             <div className="card-head">
               <div>
-                <span className="kicker">{T.kicker} · {T.revision} {handoff?.approvedRevision ?? "—"}</span>
+                <span className="kicker" lang={lang}>{T.kicker}{handoff?.approvedRevision && ` · ${T.revision} ${handoff.approvedRevision}`}</span>
                 <h2 className="display" lang={lang}>{T.title}</h2>
               </div>
               <div className="usher-tools no-print">
@@ -539,10 +608,12 @@ export default function App() {
                     <button key={l.id} type="button" lang={l.id} aria-pressed={lang === l.id} onClick={() => chooseLang(l.id)}>{l.label}</button>
                   ))}
                 </div>
-                <button type="button" className="btn btn-secondary" onClick={() => window.print()}>{T.print}</button>
+                <button type="button" className="btn btn-secondary" disabled={blocked || !!remote || !!handoff?.paused || !handoff?.instructions.length} onClick={() => window.print()}>{T.print}</button>
               </div>
             </div>
-            {!handoff || handoff.instructions.length === 0 ? (
+            {blocked || remote || handoff?.paused ? (
+              <p className="empty-state" role="status" lang={lang}>{T.paused}</p>
+            ) : !handoff ? <p role="status" className="empty-state"><span className="spinner" aria-hidden="true" /> Loading instructions…</p> : handoff.instructions.length === 0 ? (
               <p className="empty-state" lang={lang}>{T.empty}</p>
             ) : (
               <>
@@ -579,23 +650,23 @@ export default function App() {
           </section>
         </main>
       ) : (
-        <main id="main" className={`layout ${proposal ? "has-proposal" : ""}`}>
+        <main id="main" tabIndex={-1} className={`layout ${proposal ? "has-proposal" : ""}`}>
           <div className="col-main">
             <section className="card hall">
               <div className="hall-head">
                 <div>
-                  <span className="kicker">{proposal?.assignments ? "Preview — the approved chart is unchanged" : "Approved chart"}</span>
+                  <span className="kicker">{proposal?.assignments && !original ? "Proposal preview" : "Approved chart"}</span>
                   <h2 className="display">The reception hall</h2>
                 </div>
                 <div className="hall-actions">
-                  {proposal?.assignments && (
+                  {proposal?.assignments && !original && (
                     <label className="switch">
                       <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />
                       <span className="switch-track" aria-hidden="true" />
                       Only changed tables
                     </label>
                   )}
-                  <button type="button" className="btn btn-primary btn-lg" onClick={findPlan} disabled={!!busy} aria-busy={busy === "solving"}>
+                  <button type="button" id="solve" className="btn btn-primary btn-lg" onClick={findPlan} disabled={blocked} aria-busy={busy === "solving"}>
                     {busy === "solving" && <span className="spinner" aria-hidden="true" />}
                     {busy === "solving" ? "Finding a plan…" : proposal ? "Recalculate" : "Find a plan"}
                     {!busy && <kbd className="kbd-hint" aria-hidden="true">F</kbd>}
@@ -604,29 +675,55 @@ export default function App() {
               </div>
               <p className="hall-hint">
                 {(ev.attention?.length ?? 0) > 0
-                  ? "Some seated guests no longer fit their table. Find the smallest change that fixes it."
+                  ? "Check the flagged tables and find a plan to repair these assignments."
                   : ev.counts.waiting > 0
                   ? `${ev.counts.waiting} confirmed guest${ev.counts.waiting === 1 ? " is" : "s are"} waiting for a table. Find the smallest change that seats everyone.`
                   : hasPending
-                    ? "Confirm the pending RSVP to begin."
+                    ? <button className="linkish" onClick={() => document.querySelector<HTMLElement>(".rsvp")?.focus()}>Review pending RSVPs →</button>
                     : "Everyone confirmed has a table."}
               </p>
 
               <details className="map-wrap" open={mapOpen} onToggle={(e) => setMapOpen((e.target as HTMLDetailsElement).open)}>
                 <summary>{mapOpen ? "Hide floor plan" : "Show floor plan"}</summary>
-                <VenueMap
-                  tables={ev.tables}
-                  approved={approvedOcc}
-                  proposed={proposedOcc}
-                  leaving={deltas.leaving}
-                  arriving={deltas.arriving}
-                  changed={changed}
-                  moves={proposal?.moves ?? []}
-                  selected={selectedTable}
-                  onSelect={setSelectedTable}
-                  highlightOnlyChanged={onlyChanged}
-                  alerts={new Set((ev.attention ?? []).map((a) => a.table))}
-                />
+                <div className="map-toolbar">
+                  <div className="zoom-tools" role="group" aria-label="Map zoom">
+                    <button aria-label="Zoom out" disabled={zoom <= 100} onClick={()=>setZoom(zoom-25)}><Minus size={16}/></button>
+                    <button aria-label="Reset zoom" onClick={()=>setZoom(100)}><Scan size={15}/>{zoom}%</button>
+                    <button aria-label="Zoom in" disabled={zoom >= 250} onClick={()=>setZoom(zoom+25)}><Plus size={16}/></button>
+                  </div>
+                  {proposedOcc && <div className="compare-tools" role="group" aria-label="Compare seating">
+                    <button aria-pressed={original} onClick={()=>setOriginal(true)}>Current</button>
+                    <button aria-pressed={!original} onClick={()=>setOriginal(false)}>Proposed</button>
+                  </div>}
+                  <ExportChart ev={ev} disabled={offline || !!remote || stale !== null || !!busy} />
+                </div>
+                {narrow && <p className="pan-note">Swipe to explore the hall. Tap a table to view guests.</p>}
+                {!original && (proposal?.moves?.length ?? 0) > 10 && (
+                  <p className="pan-note">Select a table for up to six routes. The review list includes all moves.</p>
+                )}
+                <div className="map-scroll" tabIndex={0} role="region" aria-label="Scrollable floor plan">
+                  <div style={{
+                    width: zoom + "%",
+                    minWidth: Math.min(1380, mapColumns * (narrow ? 86 : 66)) * zoom / 100,
+                    maxWidth: mapColumns * 162 * zoom / 100,
+                    margin: "auto",
+                  }}>
+                    <VenueMap
+                      tables={ev.tables}
+                      approved={approvedOcc}
+                      proposed={original ? null : proposedOcc}
+                      wheelchairUse={wheelchairUse(ev, original ? null : proposal)}
+                      leaving={original ? {} : deltas.leaving}
+                      arriving={original ? {} : deltas.arriving}
+                      changed={original ? new Set<string>() : changed}
+                      moves={original ? [] : proposal?.moves ?? []}
+                      selected={selectedTable}
+                      onSelect={pickTable}
+                      highlightOnlyChanged={!original && onlyChanged}
+                      alerts={new Set((ev.attention ?? []).map((a) => a.table))}
+                    />
+                  </div>
+                </div>
               </details>
               <ul className="legend" aria-label="Legend">
                 <li><span className="lg seat-taken" />Seated</li>
@@ -647,7 +744,7 @@ export default function App() {
             </section>
 
             {tableInfo && (
-              <section className="card roster" aria-labelledby="roster-title">
+              <section className="card roster" tabIndex={-1} aria-labelledby="roster-title">
                 <div className="card-head">
                   <div>
                     <span className="kicker">{WARMTH_LABEL[tableInfo.warmth]} · {tableInfo.wheelchairSpaces} wheelchair place{tableInfo.wheelchairSpaces === 1 ? "" : "s"}</span>
@@ -661,7 +758,10 @@ export default function App() {
                     const leaving = proposal?.assignments && proposal.assignments[g.id] !== g.table;
                     return (
                       <li key={g.id} className={leaving ? "leaving" : ""}>
-                        <button type="button" className="member-name linkish" onClick={() => setSelectedGroup(g.groupId)}>
+                        <button type="button" className="member-name linkish" onClick={() => {
+                          setSelectedGroup(g.groupId);
+                          requestAnimationFrame(()=>document.querySelector<HTMLElement>(".group-card")?.focus());
+                        }}>
                           {g.label}<small>{groupName(g.groupId, ev.groupNames)}</small>
                         </button>
                         <span className="tags">
@@ -678,30 +778,11 @@ export default function App() {
                     </li>
                   ))}
                 </ul>
-                <VenueEditor table={tableInfo} busy={!!busy} onSave={(c) => askVenue(tableInfo, c)} />
+                <VenueEditor table={tableInfo} busy={blocked} onSave={(c) => askVenue(tableInfo, c)} />
               </section>
             )}
 
-            <details className="card table-list">
-              <summary>All {ev.tables.length} tables as a list</summary>
-              <table>
-                <caption className="sr-only">Tables with warmth, wheelchair places and occupancy</caption>
-                <thead>
-                  <tr><th scope="col">Table</th><th scope="col">Warmth</th><th scope="col">Wheelchair</th><th scope="col">Seated</th><th scope="col">Proposed</th></tr>
-                </thead>
-                <tbody>
-                  {ev.tables.map((t) => (
-                    <tr key={t.id} className={changed.has(t.id) ? "changed" : ""}>
-                      <th scope="row"><button type="button" className="linkish" onClick={() => setSelectedTable(t.id)}>{t.id}</button></th>
-                      <td>{WARMTH_LABEL[t.warmth]}</td>
-                      <td>{t.wheelchairSpaces}</td>
-                      <td>{approvedOcc[t.id]}/{t.capacity}</td>
-                      <td>{proposedOcc ? `${proposedOcc[t.id]}/${t.capacity}` : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </details>
+            <TableGuide ev={ev} current={approvedOcc} future={proposedOcc} changed={changed} onPick={pickTable} />
             <ImportCheck />
           </div>
 
@@ -709,8 +790,10 @@ export default function App() {
             {proposal ? (
               <ProposalPanel
                 proposal={proposal}
+                previous={comparison}
+                approving={busy === "approving"}
                 before={ev.counts}
-                busy={!!busy}
+                busy={blocked}
                 onApprove={approve}
                 onDiscard={() => { setProposal(null); say({ tone: "ok", text: "Proposal discarded. The approved chart is unchanged." }); }}
                 onReviewRules={() => { const el = document.getElementById("rules"); el?.scrollIntoView({ behavior: "smooth" }); el?.focus(); }}
@@ -731,16 +814,7 @@ export default function App() {
                 </div>
               </section>
             ) : (
-              <section className="card intro">
-                <span className="kicker">How it works</span>
-                <h2 className="display">Repair the plan, keep the promises</h2>
-                <ol className="howto">
-                  <li><strong>Confirm</strong> the late family as one party.</li>
-                  <li><strong>Find a plan</strong> — the solver moves as few seated guests as possible.</li>
-                  <li><strong>Review</strong> each move and why it is needed.</li>
-                  <li><strong>Approve</strong> — the usher sees only saved changes.</li>
-                </ol>
-              </section>
+              <NextStep ev={ev} />
             )}
             <GuestPanel
               guests={ev.guests}
@@ -748,7 +822,7 @@ export default function App() {
               onSelectGroup={setSelectedGroup}
               onCommand={runCommand}
               onSplit={(gid) => setSplit({ groupId: gid, parts: pairParts(ev.guests.filter((g) => g.groupId === gid).map((g) => g.id)) })}
-              busy={!!busy}
+              busy={blocked}
               names={ev.groupNames}
               onCancelGroup={askCancel}
               pairs={ev.separatePairs ?? []}
@@ -788,7 +862,7 @@ export default function App() {
       {celebrate > 0 && <Celebration key={celebrate} onDone={() => setCelebrate(0)} />}
       {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
       <footer className="foot">
-        <span>Fictional demo wedding · local build · storage: {ev?.storage ?? "unknown"}</span>
+        <span>{EVENT_ID === "winter-wedding-demo" ? "Fictional demo wedding" : ev.name} · Local storage · {ev.storage ?? "unknown"}</span>
         <button type="button" className="linkish foot-keys" onClick={() => setShowKeys(true)}>
           Keyboard shortcuts <kbd>?</kbd>
         </button>

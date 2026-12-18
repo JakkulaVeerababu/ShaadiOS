@@ -33,9 +33,9 @@ export function searchGuests(guests: Guest[], query: string, limit = 12): Guest[
 
 /** Display name for a group; split parts like COUSINS-2 read "Cousins, part 2". */
 export function groupName(groupId: string, names: Record<string, string> = {}): string {
-  if (names[groupId]) return names[groupId];
+  if (Object.hasOwn(names, groupId)) return names[groupId];
   const m = /^(.*)-(\d+)$/.exec(groupId);
-  if (m && names[m[1]]) return `${names[m[1]]}, part ${m[2]}`;
+  if (m && Object.hasOwn(names, m[1])) return `${names[m[1]]}, part ${m[2]}`;
   return groupId.replace(/-/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -69,8 +69,8 @@ export function statusTone(status: Proposal["status"]): "ok" | "warn" | "bad" {
 }
 
 export function tableDeltas(moves: Move[]): { leaving: Record<string, number>; arriving: Record<string, number> } {
-  const leaving: Record<string, number> = {};
-  const arriving: Record<string, number> = {};
+  const leaving: Record<string, number> = Object.create(null);
+  const arriving: Record<string, number> = Object.create(null);
   for (const m of moves) {
     if (m.from) leaving[m.from] = (leaving[m.from] ?? 0) + m.count;
     arriving[m.to] = (arriving[m.to] ?? 0) + m.count;
@@ -81,10 +81,10 @@ export function tableDeltas(moves: Move[]): { leaving: Record<string, number>; a
 export type StepState = "done" | "current" | "todo";
 
 export function journey(ev: EventView, proposal: Proposal | null, hasPending: boolean): { label: string; state: StepState }[] {
-  const settled = ev.counts.waiting === 0 && !!ev.lastApprovalId && !hasPending;
-  const confirm: StepState = hasPending ? "current" : "done";
-  const plan: StepState = settled || proposal ? "done" : hasPending ? "todo" : ev.counts.waiting > 0 ? "current" : "done";
-  const review: StepState = settled ? "done" : proposal ? "current" : "todo";
+  const settled = ev.counts.waiting === 0 && !!ev.lastApprovalId && !hasPending && !ev.attention?.length;
+  const confirm: StepState = hasPending && !proposal && !ev.attention?.length ? "current" : "done";
+  const plan: StepState = settled || proposal ? "done" : confirm === "current" ? "todo" : "current";
+  const review: StepState = proposal ? "current" : settled ? "done" : "todo";
   const approved: StepState = settled && !proposal ? "done" : "todo";
   return [
     { label: "Confirm RSVP", state: confirm },

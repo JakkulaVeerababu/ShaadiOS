@@ -53,10 +53,20 @@ def build_moves(state: EventState, candidate: dict[str, str]) -> list[dict]:
     # Who is arriving at each table, for the "why" text.
     arriving: dict[str, list[str]] = defaultdict(list)
     for it in items:
-        arriving[it["to"]].append(it["groupId"])
+        if it["groupId"] not in arriving[it["to"]]:
+            arriving[it["to"]].append(it["groupId"])
     seated_at: dict[str, int] = defaultdict(int)
-    for tid in state.assignments.values():
+    wheelchair_at: dict[str, int] = defaultdict(int)
+    group_tables: dict[str, set[str]] = defaultdict(set)
+    for gid, tid in state.assignments.items():
         seated_at[tid] += 1
+        wheelchair_at[tid] += guests[gid].needsWheelchair
+        group_tables[guests[gid].groupId].add(tid)
+    apart: dict[str, set[str]] = defaultdict(set)
+    for a, b in state.separatePairs:
+        if a in candidate and b in candidate:
+            apart[a].add(b)
+            apart[b].add(a)
     for it in items:
         src = tables.get(it["from"]) if it["from"] else None
         warm_need = [guests[i].label.split(" (")[0] for i in it["guestIds"] if guests[i].needsWarmth]
@@ -68,24 +78,41 @@ def build_moves(state: EventState, candidate: dict[str, str]) -> list[dict]:
         elif src and seated_at[src.id] > src.capacity:
             it["reason"] = (f"{src.id} now has {src.capacity} usable place{'s' if src.capacity != 1 else ''}"
                             f" for {seated_at[src.id]} seated guests.")
+        elif src and wheelchair_at[src.id] > src.wheelchairSpaces and any(
+                guests[i].needsWheelchair for i in it["guestIds"]):
+            it["reason"] = (f"{src.id} has too few wheelchair places. "
+                            f"{it['to']} can accommodate this party.")
+        elif src and any(state.assignments.get(other) == src.id
+                         for i in it["guestIds"] for other in apart[i]):
+            it["reason"] = f"Resolves a sit-apart rule at {src.id}."
+        elif it["to"] in group_tables[it["groupId"]]:
+            it["reason"] = f"Reunites this party at {it['to']}."
         else:
             incoming = [g for g in arriving.get(it["from"], []) if g != it["groupId"]]
             it["reason"] = (f"Frees {it['count']} place{'s' if it['count'] != 1 else ''} at "
                             f"{it['from']} for {' and '.join(group_name(g, state.groupNames) for g in incoming)}."
                             if incoming else f"Moves to {it['to']}.")
 
-    # Simulate occupancy and order moves so each destination has room first.
-    occupancy: dict[str, int] = defaultdict(int)
-    for gid, tid in state.assignments.items():
-        occupancy[tid] += 1
+    # A vacant chair is not necessarily a vacant wheelchair place. Simulate
+    # both resources and wait for any sit-apart guests to leave first.
+    positions = dict(state.assignments)
     pending = sorted(items, key=lambda i: (i["firstAssignment"], i["from"] or "", i["to"]))
     ordered: list[dict] = []
     while pending:
         for it in pending:
-            if occupancy[it["to"]] + it["count"] <= tables[it["to"]].capacity:
-                occupancy[it["to"]] += it["count"]
+            dest = tables[it["to"]]
+            needed = sum(guests[i].needsWheelchair for i in it["guestIds"])
+            if (seated_at[dest.id] + it["count"] <= dest.capacity
+                    and wheelchair_at[dest.id] + needed <= dest.wheelchairSpaces
+                    and not any(positions.get(other) == dest.id
+                                for i in it["guestIds"] for other in apart[i])):
+                seated_at[dest.id] += it["count"]
+                wheelchair_at[dest.id] += needed
+                for i in it["guestIds"]:
+                    positions[i] = dest.id
                 if it["from"]:
-                    occupancy[it["from"]] -= it["count"]
+                    seated_at[it["from"]] -= it["count"]
+                    wheelchair_at[it["from"]] -= needed
                 it["coordinated"] = False
                 ordered.append(it)
                 pending.remove(it)

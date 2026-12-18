@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
 
-from pydantic import ValidationError
+from pydantic import Field, StrictBool, ValidationError
 
 from .explain import explain
 from .model import (AddGuest, AddSeparation, Guest, RemoveSeparation, UpdateGuest,
                     ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
                     PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
-                    check_event_file, check_groups_and_pairs, state_from_file)
+                    Strict, check_event_file, check_groups_and_pairs, split_group_ids, state_from_file)
 from .moves import build_moves, group_name
 from .solver import solve
 from .storage import ConflictError, get_store
@@ -97,13 +98,19 @@ def seed(event_file: dict, replace: bool = False) -> dict:
     issues = check_event_file(ev)
     if issues:
         raise ApiError(422, "invalidEvent", "The event file needs correction.", issues)
-    store = get_store()
     if replace:
-        store.delete_event(ev.eventId)
+        get_store().delete_event(ev.eventId)
+    return _insert_event(ev)
+
+
+def _insert_event(ev: EventFile, *, confirm_unseated: bool = False) -> dict:
+    """Insert a fully validated event in one conditional write, never replacing another event."""
     state = state_from_file(ev)
+    if confirm_unseated:
+        state.confirmedIds = [g.id for g in state.guests]
     _log(state, "seed", f"Wedding loaded: {len(state.confirmedIds)} confirmed guests at {len(state.tables)} tables.")
     try:
-        store.put_state(state.model_dump(), None)
+        get_store().put_state(state.model_dump(), expected_revision=None)
     except ConflictError as exc:
         raise ApiError(409, "eventExists", f"Event {ev.eventId} already exists.") from exc
     return view(state)
@@ -133,7 +140,6 @@ def view(state: EventState) -> dict:
 
 
 def storage_label() -> str:
-    import os
     kind = os.environ.get("SHAADIOS_STORE", "file")
     if kind == "dynamodb" and os.environ.get("SHAADIOS_LOCAL", "1") == "0":
         return "Amazon DynamoDB on AWS Lambda"
@@ -168,7 +174,6 @@ def apply_command(event_id: str, body: dict) -> dict:
         issues = check_groups_and_pairs(new.guests, new.separatePairs, new.assignments)
         if issues:
             raise ApiError(422, "contradictoryInput", "That change would contradict existing rules.", issues)
-        new.revision = state.revision + 1
         _save(new, state.revision)
         return view(new)
 
@@ -212,12 +217,8 @@ def apply_command(event_id: str, body: dict) -> dict:
         if any(not part for part in cmd.parts) or len(cmd.parts) < 2 or \
                 Counter(flat) != Counter(g.id for g in new_members):
             raise ApiError(422, "badSplit", "Parts must divide every group member exactly once.")
-        existing = {g.groupId for g in new.guests}
-        for n, part in enumerate(cmd.parts, 1):
-            gid = f"{cmd.groupId}-{n}"
-            while gid in existing:
-                gid += "b"
-            existing.add(gid)
+        group_ids = split_group_ids(new, cmd.groupId, len(cmd.parts))
+        for gid, part in zip(group_ids, cmd.parts):
             for g in new_members:
                 if g.id in part:
                     g.groupId = gid
@@ -327,8 +328,23 @@ def attention(state: EventState) -> list[dict]:
     tables = state.table_map()
     out: list[dict] = []
     seated_by_table: dict[str, list[str]] = {}
+    seated_by_group: dict[str, dict[str, list[str]]] = {}
     for gid, tid in state.assignments.items():
         seated_by_table.setdefault(tid, []).append(gid)
+        seated_by_group.setdefault(guests[gid].groupId, {}).setdefault(tid, []).append(gid)
+    for a, b in state.separatePairs:
+        table = state.assignments.get(a)
+        if table and table == state.assignments.get(b):
+            out.append({"table": table, "kind": "separation", "guestIds": [a, b],
+                        "locked": guests[a].locked or guests[b].locked,
+                        "message": f"{_names(guests, [a, b])} must sit apart but share {table}."})
+    for group, by_table in seated_by_group.items():
+        if len(by_table) > 1:
+            for tid, ids in by_table.items():
+                out.append({"table": tid, "kind": "group", "guestIds": ids,
+                            "locked": any(guests[i].locked for i in ids),
+                            "message": f"{group_name(group, state.groupNames)} must sit together "
+                                       f"but are spread across {', '.join(sorted(by_table))}."})
     for tid, ids in seated_by_table.items():
         t = tables.get(tid)
         if t is None:
@@ -358,15 +374,19 @@ def _names(guests, ids: list[str]) -> str:
     return labels[0] if len(labels) == 1 else ", ".join(labels[:-1]) + f" and {labels[-1]}"
 
 
-def check_import(event_id: str, body: dict) -> dict:
-    """Check two CSV sheets and report problems row by row. Never writes anything."""
+def _parse_sheets(event_id: str, body: dict) -> dict:
     from .csv_import import parse
     tables_csv, guests_csv = body.get("tablesCsv"), body.get("guestsCsv")
     if not isinstance(tables_csv, str) or not isinstance(guests_csv, str):
         raise ApiError(422, "invalidFields", "Send tablesCsv and guestsCsv as text.")
-    if len(tables_csv) + len(guests_csv) > 300_000:
+    if len(tables_csv.encode("utf-8")) + len(guests_csv.encode("utf-8")) > 300_000:
         raise ApiError(422, "tooLarge", "The sheets are larger than this prototype accepts (300 KB).")
-    result = parse(tables_csv, guests_csv, event_id=event_id)
+    return parse(tables_csv, guests_csv, event_id=event_id)
+
+
+def check_import(event_id: str, body: dict) -> dict:
+    """Check two CSV sheets and report problems row by row. Never writes anything."""
+    result = _parse_sheets(event_id, body)
     out = {"ok": result["ok"], "problems": result["problems"][:200],
            "problemCount": len(result["problems"]), "saved": False}
     if result["ok"]:
@@ -376,6 +396,27 @@ def check_import(event_id: str, body: dict) -> dict:
                           "seated": sum(1 for g in ev["guests"] if g["initialTable"]),
                           "waiting": len(ev["lateGuestIds"]), "separations": len(ev["separatePairs"])}
     return out
+
+
+class ImportRequest(Strict):
+    name: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    tablesCsv: str
+    guestsCsv: str
+    confirmUnseated: StrictBool = True
+
+
+def create_import(event_id: str, body: dict) -> dict:
+    """Create an isolated local event from the submitted sheets, never from a client-side preview."""
+    if os.environ.get("SHAADIOS_LOCAL", "1") != "1":
+        raise ApiError(403, "localOnly", "Creating a wedding from sheets is available locally only.")
+    request = ImportRequest.model_validate(body)
+    new_id = f"w-{uuid.uuid4().hex}"
+    result = _parse_sheets(new_id, body)
+    if not result["ok"]:
+        raise ApiError(422, "invalidSheets", "Correct the sheets before creating a wedding.",
+                       result["problems"][:200])
+    event = EventFile.model_validate({**result["event"], "name": request.name.strip()})
+    return _insert_event(event, confirm_unseated=request.confirmUnseated)
 
 
 def create_proposal(event_id: str, body: dict) -> dict:
@@ -416,7 +457,6 @@ def create_proposal(event_id: str, body: dict) -> dict:
         "eventId": event_id,
         "baseRevision": state.revision,
         "assignments": result.assignments,
-        "moves": moves,
         "status": result.status,
         "provenMinimum": result.status == "OPTIMAL",
         "moveCount": result.moves,
@@ -431,6 +471,7 @@ def create_proposal(event_id: str, body: dict) -> dict:
         "provenMinimum": proposal["provenMinimum"],
         "moveCount": result.moves,
         "unmetPreferences": result.unmet_preferences,
+        "comfortStatus": result.comfort_status,
         "moves": moves,
         "changedTables": changed,
         "evidence": {**result.stats, "seconds": round(result.seconds, 3),
@@ -466,7 +507,7 @@ def approve(event_id: str, body: dict) -> dict:
     first = sum(m["count"] for m in moves if m["firstAssignment"])
     _log(new, "approve", f"Approved a plan: {proposal['moveCount']} existing guests move, "
                          f"{first} first seats.", proposalId=req.proposalId)
-    new.handoff = [{"order": m["order"], "labels": m["labels"], "from": m["from"], "to": m["to"],
+    new.handoff = [{"order": m["order"], "guestIds": m["guestIds"], "from": m["from"], "to": m["to"],
                     "coordinated": m["coordinated"]} for m in moves]
     _save(new, state.revision)
     return {"alreadyApplied": False, **view(new)}
@@ -475,8 +516,29 @@ def approve(event_id: str, body: dict) -> dict:
 def handoff(event_id: str) -> dict:
     """Usher view: approved destinations only. No drafts, rules, needs or notes."""
     state = _load(event_id)
+    # An edited venue or requirement may invalidate an otherwise approved move.
+    # Do not issue directions to staff until the organiser repairs the chart.
+    paused = bool(attention(state))
+    instructions = []
+    if state.lastApprovalId and not paused:
+        moves = state.handoff
+        if moves and "guestIds" not in moves[0]:
+            # Older saves included labels only. Use the stored proposal for reliable
+            # identities in case labels have since changed or were never unique.
+            previous = get_store().get_proposal(event_id, state.lastApprovalId)
+            moves = previous.get("moves", []) if previous else []
+        guests = state.guest_map()
+        for move in moves:
+            labels = [guests[gid].label for gid in move["guestIds"]
+                      if state.assignments.get(gid) == move["to"]]
+            if labels:
+                # Keep step numbers stable so a cancelled party never shifts a tick
+                # on the usher's device to the next instruction.
+                instructions.append({"order": move["order"], "from": move["from"], "to": move["to"],
+                                     "coordinated": move["coordinated"], "labels": labels})
     return {
         "eventId": event_id,
         "approvedRevision": state.approvedRevision,
-        "instructions": state.handoff if state.lastApprovalId else [],
+        "paused": paused,
+        "instructions": instructions,
     }

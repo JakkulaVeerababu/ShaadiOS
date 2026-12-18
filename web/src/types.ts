@@ -108,6 +108,7 @@ export interface Proposal {
 }
 
 export interface Handoff {
+  paused?: boolean;
   eventId: string;
   approvedRevision: number | null;
   instructions: { order: number; labels: string[]; from: string | null; to: string; coordinated: boolean }[];
@@ -127,7 +128,7 @@ export type Command =
 
 export interface Attention {
   table: string;
-  kind: "warmth" | "capacity" | "wheelchair";
+  kind: "warmth" | "capacity" | "wheelchair" | "group" | "separation";
   guestIds: string[];
   locked: boolean;
   message: string;

@@ -23,24 +23,46 @@ GUEST_COLUMNS = ["id", "label", "groupId", "groupName", "table", "locked", "need
 TRUE = {"yes", "y", "true", "1"}
 FALSE = {"no", "n", "false", "0", ""}
 
+# Client dictionaries use these built-in property names for other purposes.
+RESERVED_IDS = {"__proto__", "constructor", "prototype", "toString", "valueOf",
+                "hasOwnProperty", "propertyIsEnumerable", "isPrototypeOf", "toLocaleString",
+                "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__"}
+
 
 def _problem(file: str, row: int | None, column: str | None, message: str, fix: str) -> dict:
     return {"file": file, "row": row, "column": column, "message": message, "fix": fix}
 
 
 def _rows(text: str, file: str, required: list[str], problems: list[dict]) -> list[tuple[int, dict]]:
-    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
-    header = [h.strip() for h in (reader.fieldnames or [])]
-    missing = [c for c in required if c not in header]
-    if missing:
-        problems.append(_problem(file, 1, None, f"Missing column{'s' if len(missing) > 1 else ''}: "
-                                 f"{', '.join(missing)}.", f"Add a header row with: {', '.join(required)}."))
-        return []
+    reader = csv.reader(io.StringIO(text.lstrip("\ufeff"), newline=""), strict=True)
     out = []
-    for n, raw in enumerate(reader, start=2):
-        row = {(k or "").strip(): (v or "").strip() for k, v in raw.items()}
-        if any(row.values()):
+    try:
+        header = [h.strip() for h in next(reader, [])]
+        missing = [c for c in required if c not in header]
+        if missing:
+            problems.append(_problem(file, 1, None, f"Missing column{'s' if len(missing) > 1 else ''}: "
+                                     f"{', '.join(missing)}.", f"Add a header row with: {', '.join(required)}."))
+            return []
+        if "" in header or len(set(header)) != len(header):
+            problems.append(_problem(file, 1, None, "A column name is blank or duplicated.",
+                                     "Give each column a different name."))
+            return []
+        for n, cells in enumerate(reader, start=2):
+            if not any(c.strip() for c in cells):
+                continue
+            if len(cells) > len(header):
+                problems.append(_problem(file, n, None, "More values than header columns.",
+                                         "Quote names containing commas or remove extra values."))
+                continue
+            row = dict.fromkeys(required, "")
+            row.update(zip(header, (v.strip() for v in cells)))
+            for c in ("id", "groupId"):
+                if row.get(c) in RESERVED_IDS:
+                    problems.append(_problem(file, n, c, "This ID is reserved.", "Choose a different ID."))
             out.append((n, row))
+    except csv.Error as exc:
+        problems.append(_problem(file, reader.line_num, None, f"Cannot read this CSV row ({exc}).",
+                                 "Check quotation marks and the length of each value."))
     return out
 
 
@@ -69,6 +91,7 @@ def parse(tables_csv: str, guests_csv: str, *, event_id: str, name: str = "") ->
     tables, guests, group_names, pairs = [], [], {}, []
 
     seen_tables: dict[str, int] = {}
+    positions = {}
     for n, r in _rows(tables_csv, "tables.csv", TABLE_COLUMNS[:4], problems):
         tid = r["id"]
         if not tid:
@@ -99,8 +122,19 @@ def parse(tables_csv: str, guests_csv: str, *, event_id: str, name: str = "") ->
             continue
         x = _int(r.get("x", ""), "tables.csv", n, "x", problems, default=(len(tables)) % 8)
         y = _int(r.get("y", ""), "tables.csv", n, "y", problems, default=(len(tables)) // 8)
+        if x is None or y is None:
+            continue
+        if not (0 <= x <= 127 and 0 <= y <= 127):
+            problems.append(_problem("tables.csv", n, "x" if not 0 <= x <= 127 else "y",
+                                     "Map coordinate outside 0–127.", "Choose a position on the venue grid."))
+            continue
+        if (x, y) in positions:
+            problems.append(_problem("tables.csv", n, "x", f"Table overlaps {positions[x, y]}.",
+                                     "Give each table its own x and y position."))
+            continue
+        positions[x, y] = tid
         tables.append({"id": tid, "capacity": cap, "wheelchairSpaces": wc, "warmth": warmth,
-                       "x": x or 0, "y": y or 0})
+                       "x": x, "y": y})
 
     seen_guests: dict[str, int] = {}
     separate_raw: list[tuple[int, str, str]] = []
@@ -146,7 +180,10 @@ def parse(tables_csv: str, guests_csv: str, *, event_id: str, name: str = "") ->
                                      "Use the other guest's ID."))
             continue
         key = frozenset((a, b))
-        if key not in pair_seen and a != b:
+        if a == b:
+            problems.append(_problem("guests.csv", n, "separateFrom", "A guest cannot sit apart from themselves.",
+                                     "Choose a different guest or clear this cell."))
+        elif key not in pair_seen:
             pair_seen.add(key)
             pairs.append([a, b])
 
@@ -154,6 +191,12 @@ def parse(tables_csv: str, guests_csv: str, *, event_id: str, name: str = "") ->
         problems.append(_problem("tables.csv", None, None, "No usable tables.", "Add at least one table row."))
     if not guests:
         problems.append(_problem("guests.csv", None, None, "No usable guests.", "Add at least one guest row."))
+    if len(guests) > 1000:
+        problems.append(_problem("guests.csv", None, None, "More than 1,000 guests.",
+                                 "Use a guest sheet with up to 1,000 people."))
+    if len(tables) > 128:
+        problems.append(_problem("tables.csv", None, None, "More than 128 tables.",
+                                 "Use a venue sheet with up to 128 tables."))
     if problems:
         return {"ok": False, "problems": problems, "event": None}
 

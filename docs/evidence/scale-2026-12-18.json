@@ -1,0 +1,227 @@
+{
+  "hardware": {
+    "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+    "cpus": 16,
+    "python": "3.12.10",
+    "ortools": "9.15.6755",
+    "os": "Windows-11-10.0.26300-SP0"
+  },
+  "settings": {
+    "timeLimitSeconds": 5.0,
+    "workers": 4,
+    "seed": 7
+  },
+  "note": "Fictional generated weddings. Lock shares are sampling probabilities. Every returned assignment is independently checked.",
+  "scenarios": [
+    {
+      "places": 500,
+      "locks": "97% of optional groups locked",
+      "movableGuests": 36,
+      "trials": 3,
+      "medianSeconds": 0.021,
+      "p95Seconds": 0.029,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "moves": [
+        6
+      ],
+      "allValid": true,
+      "runs": [
+        {
+          "seconds": 0.021,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.029,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.018,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "places": 500,
+      "locks": "50% of optional groups locked",
+      "movableGuests": 268,
+      "trials": 3,
+      "medianSeconds": 0.637,
+      "p95Seconds": 0.657,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "moves": [
+        6
+      ],
+      "allValid": true,
+      "runs": [
+        {
+          "seconds": 0.637,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.623,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.657,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "places": 500,
+      "locks": "only required locks",
+      "movableGuests": 484,
+      "trials": 3,
+      "medianSeconds": 2.024,
+      "p95Seconds": 2.17,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "moves": [
+        6
+      ],
+      "allValid": true,
+      "runs": [
+        {
+          "seconds": 2.17,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 1.907,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 2.024,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "places": 1000,
+      "locks": "97% of optional groups locked",
+      "movableGuests": 51,
+      "trials": 3,
+      "medianSeconds": 0.057,
+      "p95Seconds": 0.077,
+      "statuses": [
+        "OPTIMAL"
+      ],
+      "moves": [
+        6
+      ],
+      "allValid": true,
+      "runs": [
+        {
+          "seconds": 0.077,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.053,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 0.057,
+          "status": "OPTIMAL",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "places": 1000,
+      "locks": "50% of optional groups locked",
+      "movableGuests": 537,
+      "trials": 3,
+      "medianSeconds": 5.087,
+      "p95Seconds": 5.095,
+      "statuses": [
+        "FEASIBLE"
+      ],
+      "moves": [
+        6
+      ],
+      "allValid": true,
+      "runs": [
+        {
+          "seconds": 5.087,
+          "status": "FEASIBLE",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 5.075,
+          "status": "FEASIBLE",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 5.095,
+          "status": "FEASIBLE",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "places": 1000,
+      "locks": "only required locks",
+      "movableGuests": 984,
+      "trials": 3,
+      "medianSeconds": 5.113,
+      "p95Seconds": 5.172,
+      "statuses": [
+        "FEASIBLE"
+      ],
+      "moves": [
+        6
+      ],
+      "allValid": true,
+      "runs": [
+        {
+          "seconds": 5.172,
+          "status": "FEASIBLE",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 5.113,
+          "status": "FEASIBLE",
+          "moves": 6,
+          "valid": true
+        },
+        {
+          "seconds": 4.392,
+          "status": "FEASIBLE",
+          "moves": 6,
+          "valid": true
+        }
+      ]
+    }
+  ]
+}

@@ -45,4 +45,6 @@ export const api = {
   handoff: () => request<Handoff>("GET", "/handoff"),
   checkImport: (tablesCsv: string, guestsCsv: string) =>
     request<ImportCheck>("POST", "/imports/check", { tablesCsv, guestsCsv }),
+  createEvent: (tablesCsv: string, guestsCsv: string, name: string, confirmUnseated: boolean) =>
+    request<EventView>("POST", "/imports/create", { tablesCsv, guestsCsv, name, confirmUnseated }),
 };

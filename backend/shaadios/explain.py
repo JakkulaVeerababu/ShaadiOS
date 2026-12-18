@@ -7,7 +7,9 @@ independent validator; nothing is changed until the organiser confirms.
 
 from __future__ import annotations
 
-from .model import EventState
+import time
+
+from .model import EventState, split_group_ids
 from .moves import group_title
 from .solver import GroupInfo, build_groups, eligible_tables, solve
 from .validator import check_assignment
@@ -24,13 +26,11 @@ def _free_after_locks(state: EventState, groups: dict[str, GroupInfo]):
 
 
 def _needs_text(g: GroupInfo) -> str:
-    if g.needs_warmth and g.wheelchair:
-        return "the only warm table with a wheelchair place"
-    if g.needs_warmth:
-        return "the only warm table with room"
-    if g.wheelchair:
-        return "the only table with a wheelchair place"
-    return ""
+    size = f"{len(g.members)} {'place' if len(g.members) == 1 else 'places'}"
+    warmth = "warm " if g.needs_warmth else ""
+    wheelchair = (f" including {g.wheelchair} wheelchair "
+                  f"{'place' if g.wheelchair == 1 else 'places'}" if g.wheelchair else "")
+    return f"{size} at one {warmth}table{wheelchair}"
 
 
 def _places(free: dict[str, int], tables: list[str]) -> str:
@@ -59,6 +59,19 @@ def direct_checks(state: EventState) -> list[dict]:
 
     free, wc = _free_after_locks(state, groups)
     tables = state.table_map()
+    confirmed = state.confirmed_set()
+    seen_conflicts = set()
+    for a, b in state.separatePairs:
+        if a not in confirmed or b not in confirmed:
+            continue
+        ga, gb = groups[guests[a].groupId], groups[guests[b].groupId]
+        pair = tuple(sorted((ga.id, gb.id)))
+        if ga.locked_table and ga.locked_table == gb.locked_table and pair not in seen_conflicts:
+            seen_conflicts.add(pair)
+            reasons.append({"kind": "lockedSeparation", "table": ga.locked_table,
+                            "groupIds": list(pair),
+                            "message": f"{title(ga)} and {title(gb)} must sit apart, but both "
+                                       f"parties are promised {ga.locked_table}."})
 
     # Promises that the venue can no longer keep (a heater failed, a table shrank).
     for g in groups.values():
@@ -74,13 +87,14 @@ def direct_checks(state: EventState) -> list[dict]:
         if free[tid] < 0 or wc[tid] < 0:
             locked_here = [g for g in groups.values() if g.locked_table == tid]
             n = sum(len(g.members) for g in locked_here)
-            what = (f"{n} promised guests for {tables[tid].capacity} places" if free[tid] < 0 else
-                    f"more wheelchair users than its {tables[tid].wheelchairSpaces} wheelchair places")
+            what = (f"{n} guests in locked parties for {tables[tid].capacity} places" if free[tid] < 0 else
+                    f"{tables[tid].wheelchairSpaces} wheelchair places for "
+                    f"{tables[tid].wheelchairSpaces - wc[tid]} guests in locked parties who need them")
             if free[tid] >= 0:  # only wheelchair places are short: release just those parties
                 locked_here = [g for g in locked_here if g.wheelchair] or locked_here
             reasons.append({"kind": "lockedOverCapacity", "table": tid,
                             "groupIds": [g.id for g in locked_here],
-                            "message": f"{tid} now has {what}. Some promised guests must move."})
+                            "message": f"{tid} now has {what}. Review the table or its locks."})
 
     most_wc = max((t.wheelchairSpaces for t in state.tables), default=0)
     for g in groups.values():
@@ -97,18 +111,21 @@ def direct_checks(state: EventState) -> list[dict]:
 
     for g in movable:
         if not static[g.id]:
-            need = ("a warm table with a wheelchair place" if g.needs_warmth and g.wheelchair else
-                    "a warm table" if g.needs_warmth else
-                    f"{g.wheelchair} wheelchair place{'s' if g.wheelchair != 1 else ''} at one table"
-                    if g.wheelchair else f"a table for {len(g.members)}")
             reasons.append({"kind": "noEligibleTable", "groupId": g.id,
-                            "message": f"{title(g)} need {need}, and no table in the venue "
-                                       "offers that now. Check the venue details and requirements."})
+                            "message": f"{title(g)} need {_needs_text(g)}. No table meets those "
+                                       "requirements. Check the venue details and party size."})
         elif not fits[g.id]:
             open_tables = sorted((t for t in static[g.id] if free[t] > 0), key=lambda t: -free[t])
-            msg = f"{title(g)} need {len(g.members)} places at one table."
-            msg += (f" After locked guests, {_places(free, open_tables)}." if open_tables
-                    else " No suitable table has room.")
+            msg = f"{title(g)} need {_needs_text(g)}."
+            if open_tables:
+                if g.wheelchair:
+                    limits = ", ".join(f"{t} has {free[t]} free ({max(wc[t], 0)} wheelchair)"
+                                       for t in open_tables[:4])
+                else:
+                    limits = _places(free, open_tables)
+                msg += f" After locked parties, {limits}."
+            else:
+                msg += " No suitable table has room."
             reasons.append({"kind": "groupDoesNotFit", "groupId": g.id, "size": len(g.members),
                             "freeByTable": {t: free[t] for t in open_tables}, "message": msg})
 
@@ -125,15 +142,16 @@ def direct_checks(state: EventState) -> list[dict]:
         gs.sort(key=lambda g: len(static[g.id]))
         anchored = [g for g in gs if len(static[g.id]) == 1]
         flexible = [g for g in gs if len(static[g.id]) > 1]
-        msg = (f"{t} is the only table with room for " + " and ".join(title(g) for g in gs)
-               + f": {people} people for {free[t]} places.")
+        shortage = (f"{people} people for {free[t]} places" if people > free[t] else
+                    f"{chairs} wheelchair places needed with {wc[t]} available")
+        msg = (f"{t} is the only table available to each of these parties individually: "
+               + " and ".join(title(g) for g in gs) + f". Together they need more room, with {shortage}.")
         for g in anchored:
-            need = _needs_text(g)
-            msg += f" {title(g).split(' (')[0]} must sit at {t}" + (f", {need}." if need else ".")
+            msg += f" Only {t} offers {_needs_text(g)} for {title(g).split(' (')[0]}."
         others = sorted((x for x in free if x != t and free[x] > 0), key=lambda x: -free[x])
         if flexible and others:
             names = " and ".join(title(g).split(" (")[0] for g in flexible)
-            msg += f" Elsewhere, {_places(free, others)} free, so {names} cannot sit together there."
+            msg += f" Elsewhere, {_places(free, others)} free. No alternative meets all needs for {names}."
         reasons.append({"kind": "tableContention", "table": t, "groupIds": [g.id for g in gs],
                         "flexibleGroupIds": [g.id for g in flexible], "message": msg})
     return reasons
@@ -144,50 +162,64 @@ def pair_parts(members: list[str]) -> list[list[str]]:
 
 
 def tested_remedies(state: EventState, reasons: list[dict], time_limit: float = 2.0) -> list[dict]:
-    """Try splitting a stuck, flexible group into pairs on a copy; offer only checked results."""
+    """Test possible changes against a shared budget without modifying the approved chart."""
+    if any(r["kind"] in ("totalCapacity", "wheelchairSupply") for r in reasons):
+        return []  # Neither regrouping nor releasing a lock creates extra places.
+    deadline = time.perf_counter() + time_limit
     groups = build_groups(state)
     guests = state.guest_map()
     candidates: list[str] = []
+    releases = []
     for r in reasons:
         if r["kind"] == "tableContention":
             candidates += r["flexibleGroupIds"]
-        elif r["kind"] == "groupDoesNotFit":
+        elif r["kind"] in ("groupDoesNotFit", "noEligibleTable"):
             candidates.append(r["groupId"])
+        elif r["kind"] == "lockedSeparation":
+            # Ask for the least permission required, one party at a time.
+            releases.extend((r["table"], (gid,)) for gid in r["groupIds"])
+        elif r["kind"] in ("lockedNotWarm", "lockedOverCapacity"):
+            releases.append((r["table"], tuple(r["groupIds"])))
     out = []
-    for r in reasons:
-        if r["kind"] not in ("lockedNotWarm", "lockedOverCapacity"):
-            continue
+    for table, ids in dict.fromkeys(releases):
+        if time.perf_counter() >= deadline:
+            break
         trial = state.model_copy(deep=True)
-        ids = set(r["groupIds"])
         for gst in trial.guests:
             if gst.groupId in ids:
                 gst.locked = False
-        res = solve(trial, time_limit=time_limit)
+        res = solve(trial, time_limit=max(0.0, deadline - time.perf_counter()))
         if res.status not in ("OPTIMAL", "FEASIBLE") or not check_assignment(trial, res.assignments)["ok"]:
             continue
         names = " and ".join(group_title(g, [guests[m].label for m in groups[g].members],
-                                         state.groupNames).split(" (")[0] for g in r["groupIds"])
+                                         state.groupNames).split(" (")[0] for g in ids)
         out.append({
             "kind": "unlockGroups",
-            "groupIds": r["groupIds"],
-            "groupId": r["groupIds"][0],
-            "question": f"Can {names} move from {r['table']}?",
+            "groupIds": list(ids),
+            "groupId": ids[0],
+            "question": f"Can {names} move from {table}?",
             "outcome": f"Tested on a copy: releasing this promise gives a valid plan with {res.moves} "
                        f"existing guest{'s' if res.moves != 1 else ''} moving. Nothing changes until "
                        "you confirm.",
             "movesIfApplied": res.moves,
         })
     for gid in dict.fromkeys(candidates):
+        if time.perf_counter() >= deadline:
+            break
         g = groups[gid]
         if len(g.members) < 3 or g.locked_table:
             continue
+        # A split command must partition the entire party, including pending
+        # members. Never offer consent on behalf of someone who has not replied.
+        if len(g.members) != sum(guest.groupId == gid for guest in state.guests):
+            continue
         parts = pair_parts(g.members)
         trial = state.model_copy(deep=True)
-        for i, part in enumerate(parts, 1):
-            for gst in trial.guests:
-                if gst.id in part:
-                    gst.groupId = f"{g.id}-{i}"
-        res = solve(trial, time_limit=time_limit)
+        by_id = trial.guest_map()
+        for new_id, part in zip(split_group_ids(state, gid, len(parts)), parts):
+            for member in part:
+                by_id[member].groupId = new_id
+        res = solve(trial, time_limit=max(0.0, deadline - time.perf_counter()))
         if res.status not in ("OPTIMAL", "FEASIBLE"):
             continue
         if not check_assignment(trial, res.assignments)["ok"]:
