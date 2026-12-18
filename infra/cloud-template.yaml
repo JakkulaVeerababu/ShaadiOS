@@ -1,17 +1,42 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
-  ShaadiOS optional cloud stack: one Lambda container, API Gateway and an on-demand
-  DynamoDB table. Fictional demo data only: there is no sign-in, so never load real
-  guests. Remove everything afterwards with `sam delete`.
+  ShaadiOS cloud API with invitation-only Cognito login, per-wedding roles,
+  Lambda, REST API Gateway and DynamoDB. Public clients must sign in.
 
 Parameters:
   AllowedOrigin:
     Type: String
-    Description: The one browser origin allowed to call the API, e.g. https://main.d1234.amplifyapp.com
+    Description: HTTPS browser origin, without a trailing slash. HTTP allowed for localhost only.
+    AllowedPattern: '^(https://[a-zA-Z0-9.-]+|http://localhost)(:[0-9]{1,5})?$'
+  CallbackPath:
+    Type: String
+    Default: "/"
+    Description: Path to the client, including leading and trailing slash.
+    AllowedPattern: '^/([a-zA-Z0-9_-]+/)*$'
+  EnableMessaging:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+  TwilioSecretArn:
+    Type: String
+    Default: ""
+    Description: Optional ARN of a Secrets Manager secret for Twilio.
+    AllowedPattern: '^$|^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+$'
   StageName:
     Type: String
     Default: demo
+    AllowedPattern: '^[a-zA-Z0-9_-]{1,128}$'
+
+Rules:
+  MessagingRequiresSecret:
+    RuleCondition: !Equals [!Ref EnableMessaging, "true"]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref TwilioSecretArn, ""]]
+        AssertDescription: When messaging is enabled a Twilio secret ARN is required.
+
+Conditions:
+  MessagingEnabled: !Equals [!Ref EnableMessaging, "true"]
 
 Globals:
   Function:
@@ -20,6 +45,70 @@ Globals:
     Architectures: [x86_64]
 
 Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      MfaConfiguration: "ON"
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 3
+
+  LoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Join ["-", ["shaadios", !Select [2, !Split ["/", !Ref "AWS::StackId"]]]]
+      UserPoolId: !Ref UserPool
+
+  WebClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      CallbackURLs:
+        - !Sub "${AllowedOrigin}${CallbackPath}"
+      LogoutURLs:
+        - !Sub "${AllowedOrigin}${CallbackPath}"
+      IdTokenValidity: 30
+      AccessTokenValidity: 30
+      RefreshTokenValidity: 1
+      TokenValidityUnits:
+        IdToken: minutes
+        AccessToken: minutes
+        RefreshToken: days
+      EnableTokenRevocation: true
+      PreventUserExistenceErrors: ENABLED
+
+  EventAccess:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: eventId, AttributeType: S }
+        - { AttributeName: subject, AttributeType: S }
+      KeySchema:
+        - { AttributeName: eventId, KeyType: HASH }
+        - { AttributeName: subject, KeyType: RANGE }
+
   ShaadiTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -35,10 +124,32 @@ Resources:
     Type: AWS::Serverless::Api
     Properties:
       StageName: !Ref StageName
+      Cors:
+        AllowOrigin: !Sub "'${AllowedOrigin}'"
+        AllowMethods: "'GET,POST,PATCH,OPTIONS'"
+        AllowHeaders: "'Content-Type,Authorization'"
+      Auth:
+        AddDefaultAuthorizerToCorsPreflight: false
+        DefaultAuthorizer: ShaadiUsers
+        Authorizers:
+          ShaadiUsers:
+            UserPoolArn: !GetAtt UserPool.Arn
+            Identity:
+              Header: Authorization
+              ValidationExpression: !Sub "^${WebClient}$"
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
       MethodSettings:
         - ResourcePath: "/*"
           HttpMethod: "*"
-          ThrottlingRateLimit: 5      # a demo, not a service: keep any surprise bill tiny
+          ThrottlingRateLimit: 5
           ThrottlingBurstLimit: 10
 
   ShaadiApi:
@@ -51,9 +162,26 @@ Resources:
           SHAADIOS_LOCAL: "0"
           SHAADIOS_TABLE: !Ref ShaadiTable
           SHAADIOS_CORS_ORIGIN: !Ref AllowedOrigin
+          SHAADIOS_COGNITO_ISSUER: !Sub "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${UserPool}"
+          SHAADIOS_COGNITO_CLIENT_ID: !Ref WebClient
+          SHAADIOS_ACCESS_TABLE: !Ref EventAccess
+          SHAADIOS_MESSAGING: !If [MessagingEnabled, "1", "0"]
+          SHAADIOS_TWILIO_SECRET_ARN: !If [MessagingEnabled, !Ref TwilioSecretArn, ""]
       Policies:
-        - DynamoDBCrudPolicy:
-            TableName: !Ref ShaadiTable
+        - Version: "2012-10-17"
+          Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:ConditionCheckItem]
+              Resource: !GetAtt ShaadiTable.Arn
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt EventAccess.Arn
+            - !If
+              - MessagingEnabled
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref TwilioSecretArn
+              - !Ref "AWS::NoValue"
       Events:
         GetEvent: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}", Method: GET } }
         PatchEvent: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}", Method: PATCH } }
@@ -61,13 +189,24 @@ Resources:
         Approvals: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/approvals", Method: POST } }
         ImportCheck: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/imports/check", Method: POST } }
         Handoff: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/handoff", Method: GET } }
-        Preflight: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{proxy+}", Method: OPTIONS } }
+        EventRole: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/access", Method: GET } }
+        VendorMessage: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/messages", Method: POST } }
     Metadata:
       Dockerfile: infra/Dockerfile
       DockerContext: ..
       DockerTag: shaadios-api
 
 Outputs:
+  UserPoolId:
+    Value: !Ref UserPool
+  CognitoClientId:
+    Value: !Ref WebClient
+  CognitoDomain:
+    Value: !Sub "https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com"
+  RedirectUri:
+    Value: !Sub "${AllowedOrigin}${CallbackPath}"
+  AccessTableName:
+    Value: !Ref EventAccess
   ApiUrl:
     Description: Set this as VITE_API_URL when building the web app.
     Value: !Sub "https://${ShaadiHttp}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"

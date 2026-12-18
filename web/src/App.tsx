@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, EVENT_ID } from "./api";
+import { api, ApiError, EVENT_ID, browserMode } from "./api";
 import { Activity } from "./Activity";
+import { Review } from "./Review";
+import { Dispatch } from "./Dispatch";
+import { secureMode } from "./session";
+import type { Role } from "./Auth";
 import { Landing } from "./Landing";
 import { ConfirmDialog } from "./Dialogs";
 import { Celebration, Shortcuts } from "./Flourish";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
-import { ImportCheck } from "./ImportCheck";
+import { ImportCheck, startFreshDemo } from "./ImportCheck";
 import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
 import { ProposalPanel } from "./ProposalPanel";
 import type { Command, EventView, Handoff, Proposal, Remedy, Table } from "./types";
@@ -89,7 +93,15 @@ function useNarrow() {
   return narrow;
 }
 
-export default function App() {
+function usherShell():EventView {
+  return {eventId:EVENT_ID,name:"Usher sheet",revision:0,tables:[],guests:[],waitingIds:[],
+    counts:{confirmed:0,assigned:0,waiting:0,places:0,pending:0,locked:0},
+    separationCount:0,approvedRevision:null,lastApprovalId:null};
+}
+export default function App({role="organizer"}:{role?:Role}) {
+  const usherOnly = role==="usher";
+  const canEdit = role==="organizer";
+  const allowImport = canEdit && !secureMode;
   const [ev, setEv] = useState<EventView | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   // Preserve only totals for a side-by-side comparison. A stale proposal cannot be reapplied.
@@ -111,10 +123,11 @@ export default function App() {
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [split, setSplit] = useState<{ groupId: string; parts: string[][] } | null>(null);
-  const [view, setView] = useState<"plan" | "usher">(location.hash === "#usher" ? "usher" : "plan");
+  const [view, setView] = useState<"plan" | "usher">(usherOnly || location.hash === "#usher" ? "usher" : "plan");
   const [welcome, setWelcome] = useState(() =>
     location.hash === "#welcome" ||
     (!location.hash && !new URLSearchParams(location.search).has("event") && !localStorage.getItem("shaadios-welcomed")));
+  const [reviewing, setReviewing] = useState(location.hash === "#review");
   const [importing, setImporting] = useState(location.hash === "#import");
   const [zoom, setZoom] = useState(100);
   const [original, setOriginal] = useState(false);
@@ -172,7 +185,7 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const e = await api.getEvent();
+      const e = usherOnly ? usherShell() : await api.getEvent();
       setEv(e);
       setProposal(p => p?.baseRevision === e.revision ? p : null);
       say(null);
@@ -184,7 +197,7 @@ export default function App() {
       else say({ tone: "bad", text: (err as Error).message });
       return null;
     }
-  }, []);
+  }, [usherOnly]);
 
   useEffect(() => {
     refresh();
@@ -192,6 +205,7 @@ export default function App() {
 
   // Keep the old revision read-only until its replacement has fully loaded.
   const blocked = !!busy || offline || stale !== null;
+  const readOnly = blocked || !canEdit;
   const reloadChart = async () => {
     if (busy) return;
     setBusy("loading");
@@ -211,6 +225,11 @@ export default function App() {
     const tick = async () => {
       if (document.hidden || busyRef.current || revRef.current === null) return;
       try {
+        if(usherOnly) {
+          const sheet=await api.handoff();
+          setHandoff(sheet);
+          return;
+        }
         const latest = await api.getEvent();
         if (revRef.current !== null && latest.revision > revRef.current) setRemote(latest);
       } catch { if (!busyRef.current) setOffline(true); }
@@ -227,9 +246,11 @@ export default function App() {
 
   useEffect(() => {
     const onHash = () => {
+      if (usherOnly) return;
       if (location.hash === "#main") return;
       setView(location.hash === "#usher" ? "usher" : "plan");
       setWelcome(location.hash === "#welcome");
+      setReviewing(location.hash === "#review");
       setImporting(location.hash === "#import");
       setPending(null);
       setShowKeys(false);
@@ -277,7 +298,7 @@ export default function App() {
   };
 
   const runCommand = async (c: Command): Promise<boolean> => {
-    if (!ev || blocked) return false;
+    if (!ev || readOnly) return false;
     setBusy("saving");
     try {
       const next = await api.command(ev.revision, c);
@@ -298,7 +319,7 @@ export default function App() {
   };
 
   const findPlan = async () => {
-    if (!ev || blocked) return;
+    if (!ev || readOnly) return;
     setBusy("solving");
     say(null);
     setAnnounce("Calculating a plan…");
@@ -317,7 +338,7 @@ export default function App() {
 
   /** Release promises the organiser has agreed to, then show the plan straight away. */
   const releaseAndReplan = async (groupIds: string[]) => {
-    if (!ev) return;
+    if (!ev || readOnly) return;
     setBusy("saving");
     try {
       let current = ev;
@@ -385,7 +406,7 @@ export default function App() {
   };
 
   const approve = async () => {
-    if (!ev || !proposal?.proposalId || blocked) return;
+    if (!ev || !proposal?.proposalId || readOnly) return;
     setBusy("approving");
     try {
       const next = await api.approve(ev.revision, proposal.proposalId);
@@ -422,7 +443,7 @@ export default function App() {
   const modalOpen = !!(pending || split || showKeys);
   useDialogFocus(modalOpen);
   useEffect(() => {
-    if (welcome || importing) return;
+    if (welcome || importing || reviewing || usherOnly) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
@@ -446,7 +467,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [modalOpen, welcome, importing, showKeys, view]);
+  }, [modalOpen, welcome, importing, reviewing, showKeys, view, usherOnly]);
 
   const approvedOcc = useMemo(() => (ev ? occupancy(ev.guests, ev.tables) : {}), [ev]);
   const proposedOcc = useMemo(() => (ev && proposal?.assignments ? proposedOccupancy(ev, proposal) : null), [ev, proposal]);
@@ -459,10 +480,11 @@ export default function App() {
     setSelectedTable(id);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".roster")?.focus());
   };
-  if (welcome) return <Landing onOpen={openFromLanding} />;
-  if (importing) return <main className="import-page">
+  if (reviewing && !secureMode) return <Review />;
+  if (welcome && !secureMode) return <Landing onOpen={openFromLanding} />;
+  if (importing && allowImport) return <main className="import-page">
     <header>
-      <a href="#welcome" className="wordmark"><img src="/lotus.svg" alt=""/>ShaadiOS</a>
+      <a href="#welcome" className="wordmark"><img src={import.meta.env.BASE_URL+"lotus.svg"} alt=""/>ShaadiOS</a>
       <a href="#plan" className="linkish"><ArrowLeft size={16} aria-hidden/>Back to planner</a>
     </header>
     <h1>Start a new wedding</h1>
@@ -473,7 +495,7 @@ export default function App() {
   if (!ev) {
     return (
       <main className="splash">
-        <img src="/lotus.svg" alt="" width={76} />
+        <img src={import.meta.env.BASE_URL+"lotus.svg"} alt="" width={76} />
         <h1>ShaadiOS</h1>
         <p role="status" className="muted">
           {offline
@@ -482,8 +504,8 @@ export default function App() {
         </p>
         {offline || notice ? <div className="row-actions">
           <button className="btn btn-primary" onClick={reloadChart} disabled={!!busy}>Retry</button>
-          <a className="btn btn-secondary" href="?event=winter-wedding-demo#plan">Open the demo wedding</a>
-          <a className="btn btn-secondary" href="#import">New wedding</a>
+          {!secureMode && <a className="btn btn-secondary" href="?event=winter-wedding-demo#plan">Open the demo wedding</a>}
+          {allowImport && <a className="btn btn-secondary" href="#import">New wedding</a>}
         </div> : (
           <div className="skeleton" aria-hidden="true">
             <div className="sk-row">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="sk sk-stat" />)}</div>
@@ -507,39 +529,50 @@ export default function App() {
       <a href="#main" className="skip" onClick={e=>{
         e.preventDefault();
         document.getElementById("main")?.focus();
-      }}>{view === "plan" ? "Skip to planning" : "Skip to instructions"}</a>
+      }}>{view === "plan" ? "Skip to planning" : T.skip}</a>
       <header className="masthead">
         <div className="brand">
-          <img src="/lotus.svg" width={42} height={42} alt="" />
+          <img src={import.meta.env.BASE_URL+"lotus.svg"} width={42} height={42} alt="" />
           <div>
             <h1>ShaadiOS</h1>
             <p title={ev.name}>{ev.name}</p>
           </div>
         </div>
-        <ol className="journey" aria-label="Progress">
+        {!usherOnly && <ol className="journey" aria-label="Progress">
           {steps.map((s, i) => (
             <li key={s.label} className={s.state} aria-current={s.state === "current" ? "step" : undefined}>
               <span className="j-dot" aria-hidden="true">{s.state === "done" ? "✓" : i + 1}</span>
               <span className="j-label">{s.label}</span>
             </li>
           ))}
-        </ol>
-        <nav className="seg" aria-label="Views">
-          <a href="#welcome" className="seg-about">About</a>
+        </ol>}
+        {!usherOnly && <nav className="seg" aria-label="Views">
+          {!secureMode && <a href="#welcome" className="seg-about">About</a>}
           <a href="#plan" aria-current={view === "plan" ? "page" : undefined}>Planner</a>
           <a href="#usher" aria-current={view === "usher" ? "page" : undefined}>Usher</a>
-          <a href="#import"><FilePlus2 size={15} aria-hidden/>New wedding</a>
-        </nav>
+          {allowImport && <a href="#import"><FilePlus2 size={15} aria-hidden/>New wedding</a>}
+        </nav>}
       </header>
 
       {view === "plan" && <Overview ev={ev} />}
+      {browserMode && view === "plan" && <div className="browser-mode">
+        <span>Browser demo · Saved in this browser only · Use fictional data</span>
+        <div>
+          <button className="linkish" type="button" disabled={!!busy} onClick={async () => {
+            setBusy("saving");
+            try { await startFreshDemo(); }
+            catch (err) { handleError(err); setBusy(false); }
+          }}>Start a fresh demo</button>
+          <a href="#review">Review the demo</a>
+        </div>
+      </div>}
 
       <div className="sr-only" aria-live="assertive" role="status">{view === "plan" ? announce : ""}</div>
 
       {offline && (
         <div className="banner bad" role="alert">
-          <strong>Offline.</strong> Showing the last loaded chart (revision {ev.revision}); it may be outdated.
-          <button type="button" className="btn btn-secondary btn-sm" onClick={reloadChart} disabled={!!busy}>Retry</button>
+          {view === "usher" ? <span lang={lang}>{T.offline}</span> : <span><strong>Offline.</strong> The last loaded chart may be outdated.</span>}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={reloadChart} disabled={!!busy}>{view === "usher" ? T.retry : "Retry"}</button>
         </div>
       )}
       {stale !== null && (
@@ -557,13 +590,13 @@ export default function App() {
         <div className="banner live" role="status">
           <span className="live-dot" aria-hidden="true" />
           <span>
-            <strong>Another organiser just saved revision {remote.revision}.</strong>{" "}
+            <strong>{view === "usher" ? T.changed(remote.revision) : `Another organiser just saved revision ${remote.revision}.`}</strong>{" "}
             {view === "plan" && (remote.history ?? []).filter((h) => h.revision > ev.revision).map((h) => h.text).reverse().join(" ")}
             {view === "plan" && proposal?.proposalId ? ` Your proposal from revision ${proposal.baseRevision} can no longer be approved.` : ""}
           </span>
           <button type="button" className="btn btn-primary btn-sm"
             disabled={!!busy} onClick={() => { setEv(remote); setProposal(null); setRemote(null); say(null); }}>
-            Show revision {remote.revision}
+            {view === "usher" ? T.showRevision(remote.revision) : `Show revision ${remote.revision}`}
           </button>
         </div>
       )}
@@ -582,7 +615,7 @@ export default function App() {
             </ul>
           </div>
           {!proposal && (
-            <button type="button" className="btn btn-primary btn-sm" onClick={findPlan} disabled={blocked}>Find a plan</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={findPlan} disabled={readOnly}>Find a plan</button>
           )}
         </div>
       )}
@@ -595,7 +628,7 @@ export default function App() {
       )}
 
       {view === "usher" ? (
-        <main id="main" tabIndex={-1} className="usher">
+        <main id="main" tabIndex={-1} className="usher" lang={lang}>
           <section className="card usher-card">
             <div className="card-head">
               <div>
@@ -603,7 +636,7 @@ export default function App() {
                 <h2 className="display" lang={lang}>{T.title}</h2>
               </div>
               <div className="usher-tools no-print">
-                <div className="lang-switch" role="group" aria-label="Language for ushers">
+                <div className="lang-switch" role="group" aria-label={T.language}>
                   {LANGS.map((l) => (
                     <button key={l.id} type="button" lang={l.id} aria-pressed={lang === l.id} onClick={() => chooseLang(l.id)}>{l.label}</button>
                   ))}
@@ -613,7 +646,7 @@ export default function App() {
             </div>
             {blocked || remote || handoff?.paused ? (
               <p className="empty-state" role="status" lang={lang}>{T.paused}</p>
-            ) : !handoff ? <p role="status" className="empty-state"><span className="spinner" aria-hidden="true" /> Loading instructions…</p> : handoff.instructions.length === 0 ? (
+            ) : !handoff ? <p role="status" className="empty-state"><span className="spinner" aria-hidden="true" /> {T.loading}</p> : handoff.instructions.length === 0 ? (
               <p className="empty-state" lang={lang}>{T.empty}</p>
             ) : (
               <>
@@ -639,7 +672,7 @@ export default function App() {
                         {i.coordinated && <small className="warn-text" lang={lang}>{T.coordinate}</small>}
                       </div>
                       <label className="run-check no-print">
-                        <input type="checkbox" checked={!!done[i.order]} onChange={() => toggleDone(i.order)} />
+                        <input type="checkbox" aria-label={T.stepDone(i.order,i.from,i.to)} checked={!!done[i.order]} onChange={() => toggleDone(i.order)} />
                         <span lang={lang}>{T.done}</span>
                       </label>
                     </li>
@@ -666,7 +699,7 @@ export default function App() {
                       Only changed tables
                     </label>
                   )}
-                  <button type="button" id="solve" className="btn btn-primary btn-lg" onClick={findPlan} disabled={blocked} aria-busy={busy === "solving"}>
+                  <button type="button" id="solve" className="btn btn-primary btn-lg" onClick={findPlan} disabled={readOnly} aria-busy={busy === "solving"}>
                     {busy === "solving" && <span className="spinner" aria-hidden="true" />}
                     {busy === "solving" ? "Finding a plan…" : proposal ? "Recalculate" : "Find a plan"}
                     {!busy && <kbd className="kbd-hint" aria-hidden="true">F</kbd>}
@@ -778,12 +811,12 @@ export default function App() {
                     </li>
                   ))}
                 </ul>
-                <VenueEditor table={tableInfo} busy={blocked} onSave={(c) => askVenue(tableInfo, c)} />
+                {canEdit && <VenueEditor table={tableInfo} busy={blocked} onSave={(c) => askVenue(tableInfo, c)} />}
               </section>
             )}
 
             <TableGuide ev={ev} current={approvedOcc} future={proposedOcc} changed={changed} onPick={pickTable} />
-            <ImportCheck />
+            {allowImport && <ImportCheck />}
           </div>
 
           <aside className="col-side">
@@ -793,7 +826,7 @@ export default function App() {
                 previous={comparison}
                 approving={busy === "approving"}
                 before={ev.counts}
-                busy={blocked}
+                busy={readOnly}
                 onApprove={approve}
                 onDiscard={() => { setProposal(null); say({ tone: "ok", text: "Proposal discarded. The approved chart is unchanged." }); }}
                 onReviewRules={() => { const el = document.getElementById("rules"); el?.scrollIntoView({ behavior: "smooth" }); el?.focus(); }}
@@ -814,7 +847,7 @@ export default function App() {
                 </div>
               </section>
             ) : (
-              <NextStep ev={ev} />
+              canEdit ? <NextStep ev={ev} /> : <section className="next-step">You can review the chart and print approved directions. Ask the organiser to make changes.</section>
             )}
             <GuestPanel
               guests={ev.guests}
@@ -822,11 +855,12 @@ export default function App() {
               onSelectGroup={setSelectedGroup}
               onCommand={runCommand}
               onSplit={(gid) => setSplit({ groupId: gid, parts: pairParts(ev.guests.filter((g) => g.groupId === gid).map((g) => g.id)) })}
-              busy={blocked}
+              busy={readOnly}
               names={ev.groupNames}
               onCancelGroup={askCancel}
               pairs={ev.separatePairs ?? []}
             />
+            {canEdit && <Dispatch key={ev.revision} ev={ev} disabled={blocked || !!remote} />}
             <Activity history={ev.history ?? []} current={ev.revision} />
           </aside>
         </main>
@@ -862,7 +896,7 @@ export default function App() {
       {celebrate > 0 && <Celebration key={celebrate} onDone={() => setCelebrate(0)} />}
       {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
       <footer className="foot">
-        <span>{EVENT_ID === "winter-wedding-demo" ? "Fictional demo wedding" : ev.name} · Local storage · {ev.storage ?? "unknown"}</span>
+        <span>{EVENT_ID === "winter-wedding-demo" ? "Fictional demo wedding" : ev.name} · {ev.storage ?? "Approved directions"}</span>
         <button type="button" className="linkish foot-keys" onClick={() => setShowKeys(true)}>
           Keyboard shortcuts <kbd>?</kbd>
         </button>

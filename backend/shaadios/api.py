@@ -12,27 +12,37 @@ import uuid
 
 from pydantic import ValidationError
 
-from . import service
+from . import access, service
 from .service import ApiError
 from .storage import ItemTooLarge
 
+
+def _route(method, suffix, handler, roles):
+    pattern = re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]{1,64})" + re.escape(suffix) + r"/?$")
+    return method, pattern, f"{method} /events/{{id}}{suffix}", handler, roles
+
+
+# The access endpoint returns the role itself and never fetches guest records.
 ROUTES = [
-    ("GET", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/?$"), "GET /events/{id}", service.get_event, False),
-    ("PATCH", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/?$"), "PATCH /events/{id}", service.apply_command, True),
-    ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/proposals/?$"), "POST /events/{id}/proposals", service.create_proposal, True),
-    ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/approvals/?$"), "POST /events/{id}/approvals", service.approve, True),
-    ("GET", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/handoff/?$"), "GET /events/{id}/handoff", service.handoff, False),
-    ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/imports/check/?$"), "POST /events/{id}/imports/check", service.check_import, True),
-    ("POST", re.compile(r"^/events/(?P<eventId>[A-Za-z0-9_-]+)/imports/create/?$"), "POST /events/{id}/imports/create", service.create_import, True),
+    _route("GET", "/access", None, access.MEMBERS),
+    _route("GET", "", service.get_event, access.PLANNERS),
+    _route("GET", "/handoff", service.handoff, access.MEMBERS),
+    _route("PATCH", "", service.apply_command, access.ORGANIZERS),
+    _route("POST", "/proposals", service.create_proposal, access.ORGANIZERS),
+    _route("POST", "/approvals", service.approve, access.ORGANIZERS),
+    _route("POST", "/imports/check", service.check_import, access.ORGANIZERS),
+    _route("POST", "/imports/create", service.create_import, access.ORGANIZERS),
+    _route("POST", "/messages", service.dispatch_message, access.ORGANIZERS),
 ]
 
 
 def _headers() -> dict:
+    origin = os.environ.get("SHAADIOS_CORS_ORIGIN") or ("*" if access.local_demo() else None)
     return {
         "Content-Type": "application/json",
-        "Access-Control-Allow-Origin": os.environ.get("SHAADIOS_CORS_ORIGIN", "*"),
+        **({"Access-Control-Allow-Origin": origin} if origin else {}),
         "Access-Control-Allow-Methods": "GET,POST,PATCH,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type,Authorization",
         "Cache-Control": "no-store",
     }
 
@@ -52,14 +62,18 @@ def lambda_handler(event: dict, context=None) -> dict:
     if method == "OPTIONS":
         return {"statusCode": 204, "headers": _headers(), "body": ""}
 
-    route_name, status, revision = f"{method} {path}", 500, None
+    route_name, status, revision = "unknown", 500, None
     try:
-        for m, pattern, name, fn, has_body in ROUTES:
+        for m, pattern, name, fn, allowed in ROUTES:
             match = pattern.match(path)
             if match and m == method:
                 route_name = name
-                args = [match.group("eventId")]
-                if has_body:
+                event_id = match.group("eventId")
+                if fn is service.create_import and not access.local_demo():
+                    raise ApiError(403, "localOnly", "Creating a wedding from sheets is available locally only.")
+                role = access.require_role(event, event_id, allowed)
+                args = [event_id]
+                if method in ("PATCH", "POST"):
                     try:
                         body = json.loads(event.get("body") or "{}")
                     except json.JSONDecodeError as exc:
@@ -67,7 +81,7 @@ def lambda_handler(event: dict, context=None) -> dict:
                     if not isinstance(body, dict):
                         raise ApiError(400, "unreadableJson", "The request body must be a JSON object.")
                     args.append(body)
-                result = fn(*args)
+                result = fn(*args) if fn else {"eventId": event_id, "role": role}
                 status = 201 if fn is service.create_import else 200
                 revision = result.get("revision", result.get("baseRevision", result.get("approvedRevision")))
                 return _respond(status, result, request_id)

@@ -1,0 +1,11 @@
+# SAM builds from the repository root. Only package the API and its dependencies.
+*
+!infra/
+infra/*
+!infra/Dockerfile
+!backend/
+backend/*
+!backend/requirements.txt
+!backend/shaadios/
+backend/shaadios/*
+!backend/shaadios/*.py

@@ -3,6 +3,7 @@
 Keys within one wedding:
   pk = EVENT#<id>, sk = STATE           current state (written only if revision matches)
   pk = EVENT#<id>, sk = PROPOSAL#<id>   immutable candidate linked to a base revision
+  pk = EVENT#<id>, sk = MESSAGE#<key>   delivery reservation, no phone numbers or content
 
 Backends: DynamoDB (DynamoDB Local for the demo), a JSON-file store for running
 without Docker, and an in-memory store for tests.
@@ -74,6 +75,25 @@ class MemoryStore:
         raw = self._items.get((f"EVENT#{event_id}", f"PROPOSAL#{proposal_id}"))
         return json.loads(raw) if raw else None
 
+    def reserve_message(self, event_id: str, key: str, revision: int) -> str | None:
+        """Claim one attempt, or return the status of the previous attempt."""
+        pk = f"EVENT#{event_id}"
+        with self._lock:
+            state = self._items.get((pk, "STATE"))
+            if not state or json.loads(state)["revision"] != revision:
+                raise ConflictError("Revision changed.")
+            message = (pk, f"MESSAGE#{key}")
+            if message in self._items:
+                return self._items[message]
+            self._items[message] = "pending"
+            return None
+
+    def finish_message(self, event_id: str, key: str, status: str) -> None:
+        with self._lock:
+            message = (f"EVENT#{event_id}", f"MESSAGE#{key}")
+            if self._items.get(message) == "pending":
+                self._items[message] = status
+
 
 class FileStore(MemoryStore):
     """MemoryStore persisted to one JSON file, so the dev server survives restarts."""
@@ -103,6 +123,18 @@ class FileStore(MemoryStore):
 
     def delete_event(self, event_id: str) -> None:
         super().delete_event(event_id)
+        with self._lock:
+            self._flush()
+
+    def reserve_message(self, event_id: str, key: str, revision: int) -> str | None:
+        old = super().reserve_message(event_id, key, revision)
+        if old is None:
+            with self._lock:
+                self._flush()
+        return old
+
+    def finish_message(self, event_id: str, key: str, status: str) -> None:
+        super().finish_message(event_id, key, status)
         with self._lock:
             self._flush()
 
@@ -191,6 +223,40 @@ class DynamoStore:
 
     def get_proposal(self, event_id: str, proposal_id: str) -> dict | None:
         return self._get(f"EVENT#{event_id}", f"PROPOSAL#{proposal_id}")
+
+    def reserve_message(self, event_id: str, key: str, revision: int) -> str | None:
+        """Check the revision and reserve the send in one transaction."""
+        from botocore.exceptions import ClientError
+
+        pk = {"S": f"EVENT#{event_id}"}
+        message = {"pk": pk, "sk": {"S": f"MESSAGE#{key}"}}
+        try:
+            self.client.transact_write_items(TransactItems=[
+                {"ConditionCheck": {
+                    "TableName": self.table, "Key": {"pk": pk, "sk": {"S": "STATE"}},
+                    "ConditionExpression": "revision = :r",
+                    "ExpressionAttributeValues": {":r": {"N": str(revision)}},
+                }},
+                {"Put": {
+                    "TableName": self.table, "Item": {**message, "outcome": {"S": "pending"}},
+                    "ConditionExpression": "attribute_not_exists(pk)",
+                }},
+            ])
+            return None
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] != "TransactionCanceledException":
+                raise
+            item = self.client.get_item(TableName=self.table, Key=message, ConsistentRead=True).get("Item")
+            if item:
+                return item["outcome"]["S"]
+            raise ConflictError("Cannot reserve this revision.") from exc
+
+    def finish_message(self, event_id: str, key: str, status: str) -> None:
+        self.client.update_item(
+            TableName=self.table, Key={"pk": {"S": f"EVENT#{event_id}"}, "sk": {"S": f"MESSAGE#{key}"}},
+            UpdateExpression="SET outcome = :new", ConditionExpression="outcome = :pending",
+            ExpressionAttributeValues={":pending": {"S": "pending"}, ":new": {"S": status}},
+        )
 
 
 _store = None

@@ -1,5 +1,9 @@
 # ShaadiOS
 
+[**Try the live demo**](https://jakkulaveerababu.github.io/ShaadiOS/) · [Watch the captioned video (2m 32s)](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4) · [Review the planner or translations](https://jakkulaveerababu.github.io/ShaadiOS/#review)
+
+**ELITE FORCES** · Veerababu Jakkula (lead) and Rahul Pamula
+
 **Repair a seating plan after a late RSVP.** Built for [Winter Hacks 2026](https://www.wemakedevs.org/aws/winter).
 
 Dinner is about to start. A family of eight has just confirmed, and one of them
@@ -8,7 +12,9 @@ heaters, where Dadi is already seated and promised her place. ShaadiOS finds the
 smallest set of moves that seats everyone, shows each move before anyone is
 redirected, and lets the organiser approve it. The organiser makes the final decision.
 
-All guest data in this repository is fictional.
+All guest data in this repository is fictional. The public app runs CP-SAT in your browser and saves changes in that browser profile. Use the same profile for both tabs. Choose **Start a fresh demo** to replay the wedding without erasing any work.
+
+The video shows the local AWS implementation. Run it with the [local AWS instructions](#local-aws-path-sam-cli--dynamodb-local) or follow the [public rehearsal guide](docs/browser-demo.md) without installing anything.
 
 ![ShaadiOS proposing six moves to seat a late family of eight](docs/screenshots/03-six-moves.png)
 
@@ -26,7 +32,7 @@ All guest data in this repository is fictional.
 5. **Runs on AWS tooling, locally, for ₹0.** Python Lambda in a SAM container, DynamoDB Local,
    OR-Tools CP-SAT. Run record: [`docs/evidence/sam-local-2026-12-18.md`](docs/evidence/sam-local-2026-12-18.md).
 
-## How it fits together
+## How the local AWS implementation fits together
 
 ```mermaid
 flowchart LR
@@ -61,7 +67,7 @@ flowchart LR
 | Handoff | The usher view shows only approved destinations in a workable order. No drafts, rules or needs. |
 | Cancellation | "Cancel attendance…" (with confirmation) frees the party's places in the approved chart; the same repair flow then uses them. With the late family confirmed and the college friends cancelled: **4 moves instead of 6**. |
 | Venue change | Open a table and record what the venue team reports (heater failed, fewer places, table unusable). The chart is kept, affected guests are flagged on a banner and the map, and settled guests move only through an approved plan. T01's heater failing: "Dadi and companion are promised T01, which is no longer warm" plus a tested option to release that promise (2 moves to warm T02). |
-| CSV import | Choose **New wedding** to download templates or load the sample sheets. Check both files, see errors by file, row and column, then create a separate wedding. Choose whether unseated guests are confirmed or pending. The browser remembers the last five wedding links. Creation is limited to the local API. |
+| CSV import | Choose **New wedding** to download templates or load the sample sheets. Check both files, see errors by file, row and column, then create a separate wedding. Choose whether unseated guests are confirmed or pending. The browser remembers the last five wedding links. Creation is available in the browser demo and on the local API. |
 | Compare | Switch the map between current and proposed seats. After changing inputs and solving again, compare proposed moves, new assignments, total seated and unmet warmth wishes with the last successful proposal in this tab. |
 | Explore and export | Zoom the hall, search by table ID, filter by availability or access and browse guests by status or need. **Export chart** downloads only saved assignments by table, guest ID and name. Invalid or known outdated charts cannot be exported. |
 | Paused directions | An unsafe or out-of-date chart pauses the usher view. After a correction, refresh the latest revision to see approved instructions. |
@@ -111,11 +117,11 @@ Run this instead of the Python dev server. Leave it running and start the web cl
 
 Local mode refuses any non-local DynamoDB endpoint and uses dummy credentials.
 The dev server above builds the identical API Gateway event and is a fallback when
-Docker is unavailable. Nothing here is deployed to the cloud.
+Docker is unavailable. The public GitHub Pages version uses the [browser build](docs/browser-demo.md). No AWS cloud services need to be provisioned for either demo.
 
 ## Tests
 
-The 18 December run passed 75 pytest tests, 15 Vitest tests and 15 Chromium browser tests. The production build also passed.
+The 18 December run passed 101 pytest tests, 42 Vitest tests and 17 Chromium browser tests. Both Vite builds passed. The [static browser smoke test](web/e2e/browser-demo.cjs) runs separately against a preview or GitHub Pages.
 
 ```powershell
 python -m pytest -q
@@ -178,16 +184,22 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 |---|
 | ![](docs/screenshots/16-new-need.png) |
 
+## Privacy and operations
+
+- [Protected deployment](docs/cloud-deploy.md) includes Cognito sign-in, PKCE, authenticator-app MFA, API Gateway authorization and per-event permissions for organisers, viewers and ushers. An administrator can grant, inspect or revoke membership using [the access script](scripts/event_access.py).
+- [Vendor updates](docs/messaging.md) can prepare WhatsApp and SMS drafts after approval and consent. The optional Twilio path restricts recipients by event and prevents duplicate dispatch. Live sending is disabled in both demos.
+- [Volunteer review](https://jakkulaveerababu.github.io/ShaadiOS/#review) offers separate planner, Hindi and Telugu tasks. The reviewer can copy answers privately or preview an issue before posting.
+
 ## Limitations
 
 - The SAM + DynamoDB Local path was run end to end on 18 December 2026 (see [local verification](docs/evidence/sam-local-2026-12-18.md)). The automated Playwright tests use the same handler through the plain local server, not SAM.
-- No usability session has been run yet (template in `docs/usability-session.md`).
-- Local demonstration only: no authentication or per-event authorisation. A two-tab demo does not establish multi-user access control.
+- A [wedding planner session](docs/usability-session.md) and [independent human language reviews](docs/language-review.md) are pending. Automated checks and AI-assisted proofreading have been completed.
+- The public and local demos use fictional records and have no sign-in. Neither is suitable for private wedding data. The public site does not sync between devices.
 - The reference wedding has few movable guests. The [latest generated trials](docs/evidence/scale-2026-12-18.json) used 500 or 1,000 places. All 18 plans passed independent validation. For the hardest 1,000-place case with 984 movable guests, the median time was 5.113 s. The solver found a six-move plan without proving the minimum. These results describe one computer and a specific pattern of disruptions.
-- No cloud deployment. `infra/cloud-template.yaml` and `docs/cloud-deploy.md` are written and pass `sam validate --lint`, but have never been deployed.
+- The optional AWS cloud template passes `sam validate --lint`. Hosted Cognito, role enforcement against a live account and provider delivery remain unverified.
 - Warmth and access come from the venue team; a coordinate on the drawing cannot verify an aisle or a route.
 - A valid final layout does not by itself guarantee a walking sequence; swaps with no free place are flagged for coordination.
 
 ## AI tools
 
-Claude Code and OpenAI Codex assisted with implementation and testing. OpenAI ImageGen created the winter garden artwork in `web/public/garden.webp`. The interface uses Lucide icons and locally served Fraunces and Inter fonts. The [web client notices](web/public/third-party-notices.txt) include the bundled font, icon and React licences. The app needs no AI service at runtime.
+Claude Code and OpenAI Codex assisted with implementation and testing. OpenAI ImageGen created the winter garden artwork in `web/public/garden.webp`. The interface uses Lucide icons and locally served Fraunces and Inter fonts. The [web client notices](web/public/third-party-notices.txt) include the bundled solver, CSV, font, icon and React licences. The app needs no AI service at runtime.

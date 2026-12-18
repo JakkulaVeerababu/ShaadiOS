@@ -1,4 +1,4 @@
-/** Usher sheet wording. Guest names and table numbers are never translated. */
+/** The usher's instructions are translated. Guest labels and table IDs stay verbatim. */
 export type Lang = "en" | "hi" | "te";
 
 export const LANGS: { id: Lang; label: string }[] = [
@@ -8,6 +8,13 @@ export const LANGS: { id: Lang; label: string }[] = [
 ];
 
 interface Text {
+  skip: string;
+  language: string;
+  loading: string;
+  offline: string;
+  retry: string;
+  changed: (revision: number) => string;
+  showRevision: (revision: number) => string;
   kicker: string;
   revision: string;
   title: string;
@@ -21,52 +28,77 @@ interface Text {
   guests: (n: number) => string;
   coordinate: string;
   done: string;
+  stepDone: (step: number, from: string | null, to: string) => string;
 }
 
 export const USHER_TEXT: Record<Lang, Text> = {
   en: {
+    skip: "Skip to instructions",
+    language: "Language for ushers",
+    loading: "Loading instructions…",
+    offline: "Offline. The latest instructions are unavailable.",
+    retry: "Retry",
+    changed: (r) => `The organiser saved revision ${r}.`,
+    showRevision: (r) => `Show revision ${r}`,
     kicker: "Approved instructions only",
     revision: "revision",
     title: "Where to take each party",
     print: "Print sheet",
-    paused: "Please wait. Ask the organiser to confirm the latest seating plan before directing guests.",
-    empty: "No approved changes yet. Proposals never appear here until an organiser approves them.",
+    paused: "Please stop. Confirm the latest seating plan with the organiser before directing guests.",
+    empty: "No approved changes yet. Instructions appear here once the organiser approves a plan.",
     progress: (d, t) => `${d} of ${t} done`,
-    allDone: "everyone is in place",
-    order: "work top to bottom so each table has room",
+    allDone: "all steps complete",
+    order: "follow the list in order so each group has room",
     entry: "Entry",
     guests: (n) => `${n} ${n === 1 ? "guest" : "guests"}`,
-    coordinate: "Coordinate this swap in person.",
+    coordinate: "Stop here. Arrange this move in person with the organiser before directing guests.",
     done: "Done",
+    stepDone: (step, from, to) => `Done, step ${step}, from ${from ?? "Entry"} to ${to}`,
   },
   hi: {
-    kicker: "केवल स्वीकृत निर्देश",
-    revision: "संशोधन",
-    title: "हर दल को कहाँ ले जाना है",
-    print: "शीट प्रिंट करें",
-    paused: "कृपया रुकें। मेहमानों को बैठाने से पहले आयोजक से नई व्यवस्था की पुष्टि करें।",
-    empty: "अभी कोई स्वीकृत बदलाव नहीं है। आयोजक की स्वीकृति के बिना कोई प्रस्ताव यहाँ नहीं दिखता।",
-    progress: (d, t) => `${t} में से ${d} पूरे`,
-    allDone: "सब अपनी जगह पर हैं",
-    order: "ऊपर से नीचे के क्रम में करें ताकि हर मेज़ पर जगह रहे",
-    entry: "प्रवेश",
+    skip: "निर्देशों पर जाएँ",
+    language: "निर्देशों की भाषा",
+    loading: "निर्देश लोड हो रहे हैं…",
+    offline: "कनेक्शन टूट गया है। अभी नए निर्देश नहीं मिल रहे हैं।",
+    retry: "फिर से कोशिश करें",
+    changed: (r) => `आयोजक ने संस्करण ${r} सहेजा है।`,
+    showRevision: (r) => `संस्करण ${r} देखें`,
+    kicker: "केवल मंज़ूर किए गए निर्देश",
+    revision: "संस्करण",
+    title: "हर समूह को कहाँ ले जाना है",
+    print: "सूची प्रिंट करें",
+    paused: "कृपया रुकें। मेहमानों को ले जाने से पहले आयोजक से पूछ लें कि अब किसे कहाँ बैठाना है।",
+    empty: "अभी कोई बदलाव मंज़ूर नहीं हुआ है। आयोजक की मंज़ूरी के बाद निर्देश यहाँ दिखेंगे।",
+    progress: (d, t) => `पूरे हुए चरण ${d}/${t}`,
+    allDone: "सभी चरण पूरे हो गए हैं",
+    order: "सूची के क्रम में चलें ताकि हर समूह को जगह मिले",
+    entry: "प्रवेश द्वार",
     guests: (n) => `${n} मेहमान`,
-    coordinate: "यह अदला-बदली आमने-सामने तालमेल से करें।",
+    coordinate: "यहाँ रुकें। मेहमानों को ले जाने से पहले आयोजक से मिलकर तय करें कि जगह कैसे बदलनी है।",
     done: "हो गया",
+    stepDone: (step, from, to) => `हो गया, चरण ${step}, ${from ?? "प्रवेश द्वार"} से ${to} तक`,
   },
   te: {
+    skip: "సూచనలకు వెళ్లండి",
+    language: "సూచనల భాష",
+    loading: "సూచనలు లోడ్ అవుతున్నాయి…",
+    offline: "కనెక్షన్ పోయింది. తాజా సూచనలు అందడం లేదు.",
+    retry: "మళ్లీ ప్రయత్నించండి",
+    changed: (r) => `నిర్వాహకులు వెర్షన్ ${r}ను సేవ్ చేశారు.`,
+    showRevision: (r) => `వెర్షన్ ${r} చూడండి`,
     kicker: "ఆమోదించిన సూచనలు మాత్రమే",
-    revision: "సవరణ",
+    revision: "వెర్షన్",
     title: "ప్రతి బృందాన్ని ఎక్కడికి తీసుకెళ్లాలి",
-    print: "షీట్ ప్రింట్ చేయండి",
-    paused: "దయచేసి వేచి ఉండండి. అతిథులను కూర్చోబెట్టే ముందు నిర్వాహకులతో కొత్త ఏర్పాట్లను నిర్ధారించుకోండి.",
-    empty: "ఇంకా ఆమోదించిన మార్పులు లేవు. నిర్వాహకులు ఆమోదించే వరకు ఏ ప్రతిపాదనా ఇక్కడ కనిపించదు.",
-    progress: (d, t) => `${t} లో ${d} పూర్తయ్యాయి`,
-    allDone: "అందరూ తమ స్థానాల్లో ఉన్నారు",
-    order: "ప్రతి టేబుల్‌కు చోటు ఉండేలా పై నుండి కిందికి క్రమంలో చేయండి",
-    entry: "ప్రవేశం",
+    print: "జాబితాను ప్రింట్ చేయండి",
+    paused: "దయచేసి ఆగండి. అతిథులను తీసుకెళ్లే ముందు ఎవరిని ఎక్కడ కూర్చోబెట్టాలో నిర్వాహకులతో మరోసారి నిర్ధారించుకోండి.",
+    empty: "ఇంకా ఏ మార్పుకూ ఆమోదం రాలేదు. నిర్వాహకులు ఆమోదించిన తర్వాత సూచనలు ఇక్కడ కనిపిస్తాయి.",
+    progress: (d, t) => `పూర్తయిన దశలు ${d}/${t}`,
+    allDone: "అన్ని దశలూ పూర్తయ్యాయి",
+    order: "ప్రతి బృందానికీ చోటు ఉండేలా జాబితాలోని క్రమాన్ని పాటించండి",
+    entry: "ప్రవేశ ద్వారం",
     guests: (n) => (n === 1 ? "1 అతిథి" : `${n} అతిథులు`),
-    coordinate: "ఈ మార్పిడిని స్వయంగా సమన్వయం చేయండి.",
+    coordinate: "ఇక్కడ ఆగండి. అతిథులను తీసుకెళ్లే ముందు నిర్వాహకులను కలిసి సీట్లు ఎలా మార్చాలో నిర్ణయించండి.",
     done: "పూర్తయింది",
+    stepDone: (step, from, to) => `పూర్తయింది, దశ ${step}, ${from ?? "ప్రవేశ ద్వారం"} నుంచి ${to} వరకు`,
   },
 };

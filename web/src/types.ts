@@ -44,6 +44,7 @@ export interface EventView {
   approvedRevision: number | null;
   alreadyApplied?: boolean;
   storage?: string;
+  messagingEnabled?: boolean;
   groupNames?: Record<string, string>;
   attention?: Attention[];
   history?: HistoryEntry[];

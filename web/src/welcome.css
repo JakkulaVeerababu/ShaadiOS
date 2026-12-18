@@ -21,6 +21,7 @@ body:has(.landing) {background:#fcf8ef}
 .welcome-actions .btn {border-radius:100px;padding:16px 24px;gap:16px}
 .welcome-actions .btn svg,.text-action svg {transition:transform .3s var(--ease)}
 .welcome-actions .btn:hover svg,.text-action:hover svg {transform:translateX(4px)}
+.landing .film-link {color:var(--wine);text-underline-offset:5px;white-space:nowrap}
 .sample-facts {gap:20px;font-size:.84rem;color:#676254;white-space:nowrap}
 .sample-facts strong {font:530 1.38rem var(--serif);color:var(--forest);font-variant-numeric:lining-nums;margin-right:2px}
 .sample-facts span + span {border-left:1px solid #dacebc;padding-left:20px}

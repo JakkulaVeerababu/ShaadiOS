@@ -1,3 +1,6 @@
+import type {DispatchRequest,DispatchResult} from "./dispatchTypes";
+import {authenticatedHeaders,secureMode} from "./session";
+export const browserMode = import.meta.env.VITE_BROWSER_DEMO === "1" && !secureMode;
 import type { Command, EventView, Handoff, ImportCheck, Proposal } from "./types";
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://127.0.0.1:3000";
@@ -18,11 +21,17 @@ export class ApiError extends Error {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (browserMode) {
+    const { browserRequest } = await import("./browserStore");
+    return await browserRequest(method,path,body) as T;
+  }
+  const auth = authenticatedHeaders();
   let res: Response;
   try {
     res = await fetch(`${API_URL}/events/${EVENT_ID}${path}`, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: { ...auth, ...(body ? { "Content-Type": "application/json" } : {}) },
+      redirect: secureMode ? "error" : "follow",
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -31,12 +40,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = data?.error ?? {};
+    if (secureMode && (res.status===401 || err.code==="accessDenied" || (res.status===403 && path==="/access"))) window.dispatchEvent(new Event("shaadios:signout"));
     throw new ApiError(res.status, err.code ?? "error", err.message ?? `Request failed (${res.status}).`, err.details);
   }
   return data as T;
 }
 
 export const api = {
+  access: () => request<{eventId:string;role:"organizer"|"viewer"|"usher"}>("GET", "/access"),
+  dispatchMessage: (body:DispatchRequest) => request<DispatchResult>("POST","/messages",body),
   getEvent: () => request<EventView>("GET", ""),
   command: (baseRevision: number, command: Command) => request<EventView>("PATCH", "", { baseRevision, command }),
   propose: (baseRevision: number) => request<Proposal>("POST", "/proposals", { baseRevision }),

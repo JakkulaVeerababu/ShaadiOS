@@ -197,3 +197,7 @@ body { background: var(--ivory); }
   .run-num, .run-sheet li.done .run-num { background: white; color: black; border: 1px solid #555; }
   .usher-card .no-print { display: none !important; }
 }
+.browser-mode { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin:-4px 2px 14px; font-size:.8rem; color:#3e6559; }
+.browser-mode > div { display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px }
+.browser-mode a, .welcome-footer a { color:var(--wine); text-underline-offset:4px; font-weight:550; }
+@media print { .browser-mode { display:none; } }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, API_URL, ApiError, EVENT_ID } from "./api";
+import { api, API_URL, ApiError, EVENT_ID, browserMode } from "./api";
 import type { ImportCheck as Result } from "./types";
 import demoTables from "../../examples/csv/tables.csv?raw";
 import demoGuests from "../../examples/csv/guests.csv?raw";
@@ -9,7 +9,7 @@ const sheets = [
   { label: "Tables", file: "tables.csv", sample: demoTables },
   { label: "Guests", file: "guests.csv", sample: demoGuests },
 ];
-const recentKey = `shaadios-recent:${API_URL}`;
+const recentKey = `shaadios-recent:${browserMode ? "browser" : API_URL}`;
 type Shortcut = { eventId: string; name: string };
 type Check = { result: Result; tablesCsv: string; guestsCsv: string };
 
@@ -26,6 +26,16 @@ function recentWeddings(): Shortcut[] {
     return rows.filter((s: Shortcut) => typeof s?.name === "string" &&
       typeof s.eventId === "string" && /^[\w-]{1,64}$/.test(s.eventId)).slice(0, 5);
   } catch { return []; }
+}
+
+export async function startFreshDemo() {
+  if (!browserMode) throw new Error("This shortcut is available in the browser demo.");
+  const name = "Demo wedding · " + new Date().toLocaleTimeString();
+  const {eventId} = await api.createEvent(demoTables, demoGuests, name, false);
+  try {
+    localStorage.setItem(recentKey, JSON.stringify([{eventId, name}, ...recentWeddings()].slice(0, 5)));
+  } catch { /* The saved wedding can still be opened directly. */ }
+  location.assign(planLink(eventId));
 }
 
 function WeddingLinks({ showCurrent }: { showCurrent: boolean }) {

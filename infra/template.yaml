@@ -51,6 +51,16 @@ Resources:
           Properties:
             Path: "/events/{eventId}/imports/create"
             Method: POST
+        EventAccess:
+          Type: Api
+          Properties:
+            Path: "/events/{eventId}/access"
+            Method: GET
+        VendorMessage:
+          Type: Api
+          Properties:
+            Path: "/events/{eventId}/messages"
+            Method: POST
         Handoff:
           Type: Api
           Properties:

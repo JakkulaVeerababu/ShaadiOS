@@ -38,3 +38,4 @@ Thumbs.db
 # Playwright
 web/test-results/
 web/playwright-report/
+web/dist-local/

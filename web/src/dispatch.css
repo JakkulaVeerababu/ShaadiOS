@@ -1,0 +1,69 @@
+.vendor-updates > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--wine);
+  font: 560 1.25rem var(--serif);
+  letter-spacing: -.025em;
+  list-style: none;
+}
+.vendor-updates > summary::-webkit-details-marker { display: none; }
+.vendor-updates > summary small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font: 500 .76rem var(--sans);
+  letter-spacing: normal;
+}
+.vendor-caret { margin-left: auto; }
+.vendor-updates[open] .vendor-caret { transform: rotate(180deg); }
+.vendor-updates > p, .vendor-editor { margin-top: 16px; }
+.vendor-editor, .vendor-editor fieldset { display: grid; gap: 12px; min-width: 0; }
+.vendor-editor fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px,100%), 1fr));
+}
+.vendor-editor label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--ink-2);
+  font-size: .8rem;
+}
+.vendor-wide { grid-column: 1 / -1; }
+.vendor-editor input[type=tel], .vendor-editor select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--hair-2);
+  background: white;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: .84rem;
+}
+.vendor-editor blockquote {
+  margin: 0;
+  padding: 13px;
+  font-size: .86rem;
+  line-height: 1.6;
+  color: #203d33;
+  background: #f1f5ed;
+  border-radius: 4px 14px 14px;
+  border-left: 3px solid var(--sage);
+  user-select: text;
+}
+.vendor-editor label.vendor-consent { grid-template-columns: 20px 1fr; gap: 8px; cursor: pointer; }
+.vendor-consent input { margin: 1px 0; width: 18px; height: 18px; accent-color: var(--wine); }
+.vendor-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+.vendor-actions .btn { flex: auto; padding: 10px; font-size: .82rem; min-height: 42px; }
+.vendor-result { font-size: .84rem; color: var(--wine); }
+.vendor-result:empty { display: none; }
+@media (max-width: 680px) {
+  .vendor-editor input[type=tel], .vendor-editor select { font-size: 1rem; }
+  .vendor-editor fieldset { grid-template-columns: 1fr; }
+}
+@media print { .vendor-updates { display: none !important; } }

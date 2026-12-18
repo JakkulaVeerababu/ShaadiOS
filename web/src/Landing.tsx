@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, FilePlus2, ScrollText } from "lucide-react";
-import { EVENT_ID } from "./api";
+import { EVENT_ID, browserMode } from "./api";
 
 type Destination = "plan" | "usher" | "import";
 
@@ -19,7 +19,7 @@ export function Landing({ onOpen }: { onOpen: (to: Destination) => void }) {
   return (
     <main id="main" className="landing">
       <header className="welcome-bar">
-        <div className="wordmark"><img src="/lotus.svg" alt="" />ShaadiOS</div>
+        <div className="wordmark"><img src={import.meta.env.BASE_URL+"lotus.svg"} alt="" />ShaadiOS</div>
         <nav aria-label="Wedding tools">
           <button className="story-link" onClick={() => document.getElementById("story")?.scrollIntoView()}>How it works</button>
           <button onClick={() => onOpen("usher")}><ScrollText size={17} />Usher sheet</button>
@@ -34,7 +34,11 @@ export function Landing({ onOpen }: { onOpen: (to: Destination) => void }) {
           <p className="lede">When a family confirms at the last minute, find them a table together. Keep guests warm, protect accessible places and see exactly who needs to move.</p>
           <div className="welcome-actions">
             <button className="btn btn-primary btn-lg" onClick={sample}>Open the demo wedding <ArrowRight size={19}/></button>
-            <button className="text-action" onClick={() => onOpen("import")}>Import guest list <ArrowUpRight size={17}/></button>
+            {browserMode ? (
+              <a className="text-action film-link" href={import.meta.env.BASE_URL+"ShaadiOS-demo.mp4"} target="_blank" rel="noopener noreferrer">
+                Watch the demo · 2:32 <ArrowUpRight size={17}/>
+              </a>
+            ) : <button className="text-action" onClick={() => onOpen("import")}>Import guest list <ArrowUpRight size={17}/></button>}
           </div>
           <div className="sample-facts" aria-label="Demo wedding">
             <span><strong>400</strong> places</span><span><strong>40</strong> tables</span><span><strong>8</strong> late arrivals</span>
@@ -42,10 +46,10 @@ export function Landing({ onOpen }: { onOpen: (to: Destination) => void }) {
         </div>
         <div className="portrait">
           <div className="portrait-art">
-            <img src="/garden.webp" fetchPriority="high" alt="A winter garden reception with round tables under strings of lights at a palace in Rajasthan." />
+            <img src={import.meta.env.BASE_URL+"garden.webp"} fetchPriority="high" alt="A winter garden reception with round tables under strings of lights at a palace in Rajasthan." />
             <span className="glimmers" aria-hidden="true"/>
           </div>
-          <div className="seal" aria-hidden="true"><img src="/lotus.svg" alt="" /></div>
+          <div className="seal" aria-hidden="true"><img src={import.meta.env.BASE_URL+"lotus.svg"} alt="" /></div>
         </div>
       </section>
 
@@ -77,7 +81,7 @@ export function Landing({ onOpen }: { onOpen: (to: Destination) => void }) {
           <span className="sr-only" aria-live="polite">{preview ? "Two friends move from T02 to T03, the four cousins move from T01 to T02 and the late family sits at T01." : "Four places at T01. Two places each at T02 and T03."}</span>
         </div>
       </section>
-      <footer className="welcome-footer"><span>ShaadiOS &nbsp; / &nbsp; Winter Hacks 2026</span><span>Fictional demo wedding</span><button onClick={() => window.scrollTo(0,0)}>Back to top <ArrowDown size={15} style={{ transform: "rotate(180deg)" }} /></button></footer>
+      <footer className="welcome-footer"><span>ELITE FORCES &nbsp; / &nbsp; Winter Hacks 2026</span><a href="#review">Help review the demo</a><button onClick={() => window.scrollTo(0,0)}>Back to top <ArrowDown size={15} style={{ transform: "rotate(180deg)" }} /></button></footer>
     </main>
   );
 }

@@ -1,0 +1,10 @@
+.signin { min-height: 100svh; display: grid; place-items: center; padding: 24px; background: var(--ivory); }
+.signin .card { width: min(100%, 460px); padding: clamp(24px, 5vw, 44px); display: grid; gap: 16px; }
+.signin .wordmark { margin-bottom: 20px; }
+.signin h1 { font: 530 2.5rem/1.1 var(--serif); letter-spacing: -.04em; color: var(--wine); }
+.signin .card > p:not(.kicker,.banner) { color: var(--muted); line-height: 1.6; }
+.signin .btn-primary { background: var(--wine); color: #fff; padding: 14px; box-shadow: none; }
+.account-bar, .account-bar span, .account-bar button { display: flex; align-items: center; gap: 7px; }
+.account-bar { justify-content: space-between; background: #1b4038; color: #fffff4; padding-inline: max(20px, calc((100% - 1444px) / 2)); font-size: .82rem; }
+.account-bar button { border: 0; padding: 10px 4px; background: transparent; color: inherit; }
+.account-bar button:hover { text-decoration: underline; text-underline-offset: 3px; }

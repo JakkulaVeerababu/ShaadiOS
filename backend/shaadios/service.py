@@ -14,6 +14,7 @@ from .model import (AddGuest, AddSeparation, Guest, RemoveSeparation, UpdateGues
                     ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
                     PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
                     Strict, check_event_file, check_groups_and_pairs, split_group_ids, state_from_file)
+from .messaging import enabled as messaging_enabled
 from .moves import build_moves, group_name
 from .solver import solve
 from .storage import ConflictError, get_store
@@ -133,6 +134,7 @@ def view(state: EventState) -> dict:
         "lastApprovalId": state.lastApprovalId,
         "approvedRevision": state.approvedRevision,
         "storage": storage_label(),
+        "messagingEnabled": messaging_enabled(),
         "groupNames": state.groupNames,
         "attention": attention(state),
         "history": list(reversed(state.history)),
@@ -511,6 +513,13 @@ def approve(event_id: str, body: dict) -> dict:
                     "coordinated": m["coordinated"]} for m in moves]
     _save(new, state.revision)
     return {"alreadyApplied": False, **view(new)}
+
+
+def dispatch_message(event_id: str, body: dict) -> dict:
+    """An explicit, organizer-approved send for a saved revision only."""
+    from .messaging import dispatch
+
+    return dispatch(event_id, body)
 
 
 def handoff(event_id: str) -> dict:

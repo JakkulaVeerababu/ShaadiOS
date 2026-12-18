@@ -50,10 +50,53 @@ test("live awareness, solver evidence, activity history and usher languages", as
   // Usher sheet in Hindi and Telugu; names and tables stay as they are.
   await a.getByRole("link", { name: "Usher", exact: true }).click();
   await a.getByRole("button", { name: "हिन्दी" }).click();
-  await expect(a.locator(".usher-card h2")).toHaveText("हर दल को कहाँ ले जाना है");
+  await expect(a.locator(".usher-card h2")).toHaveText("हर समूह को कहाँ ले जाना है");
   await a.getByRole("button", { name: "తెలుగు" }).click();
   await expect(a.locator(".usher-card h2")).toHaveText("ప్రతి బృందాన్ని ఎక్కడికి తీసుకెళ్లాలి");
   await a.reload();
   await expect(a.locator(".usher-card h2")).toHaveText("ప్రతి బృందాన్ని ఎక్కడికి తీసుకెళ్లాలి");
   await a.getByRole("button", { name: "English" }).click();
+});
+
+test("Hindi and Telugu usher sheets preserve routes, warnings and progress on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  let paused = false;
+  // Exercise both an arrival and a coordinated change without mutating the demo.
+  await page.route("**/events/e2e-import/handoff", route => route.fulfill({ json: {
+    eventId: "e2e-import", approvedRevision: 1, paused,
+    instructions: paused ? [] : [
+      { order: 1, from: "T02", to: "T03", labels: ["Nikhil"], coordinated: true },
+      { order: 2, from: null, to: "T02", labels: ["रीना", "ప్రియ"], coordinated: false },
+    ],
+  } }));
+  await page.goto("/?event=e2e-import#usher");
+  const sheet = page.locator(".usher-card");
+  const moves = sheet.locator(".run-sheet li");
+  for (const [button, entry, one, two, warning, stopped] of [
+    ["हिन्दी", "प्रवेश द्वार", "1 मेहमान", "2 मेहमान", "यहाँ रुकें", "कृपया रुकें"],
+    ["తెలుగు", "ప్రవేశ ద్వారం", "1 అతిథి", "2 అతిథులు", "ఇక్కడ ఆగండి", "దయచేసి ఆగండి"],
+  ]) {
+    await sheet.getByRole("button", { name: button }).click();
+    await expect(moves).toHaveCount(2);
+    await expect(moves.first().locator(".pill")).toHaveText(["T02", "T03"]);
+    await expect(moves.last().locator(".pill")).toHaveText([entry, "T02"]);
+    await expect(sheet.locator(".run-count")).toHaveText([one, two]);
+    await expect(sheet.locator(".run-body p")).toHaveText(["Nikhil", "रीना, ప్రియ"]);
+    await expect(moves.first().locator(".warn-text")).toContainText(warning);
+    await moves.first().getByRole("checkbox").check();
+    await expect(sheet.locator(".run-progress")).toContainText("1/2");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.emulateMedia({ media: "print" });
+    await expect(sheet.locator(".warn-text")).toBeVisible();
+    await expect(sheet.locator(".lang-switch")).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    paused = true;
+    await page.reload();
+    await expect(sheet.locator(".empty-state")).toContainText(stopped);
+    await expect(sheet.locator(".usher-tools > button")).toBeDisabled();
+    await expect(moves).toHaveCount(0);
+    paused = false;
+    await page.reload();
+    await expect(moves.first().getByRole("checkbox")).toBeChecked();
+  }
 });
