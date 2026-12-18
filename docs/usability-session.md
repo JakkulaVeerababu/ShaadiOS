@@ -4,6 +4,8 @@
 
 For a shorter solo trial, open **Review the demo** (`#review`) in the browser demo. Choose **Wedding planner**, open the sample in a second tab, then return to the review tab to answer the three questions. Copy the feedback for private use or open a GitHub issue draft. Publishing an issue reveals the reviewer's GitHub profile and answers. Record solo feedback separately from moderated sessions.
 
+[Open the review tasks](https://jakkulaveerababu.github.io/ShaadiOS/#review) or share the [printable invitation with a QR code](review-invitation.png).
+
 ## Before the session
 
 Invite a planner or banquet coordinator who has managed guest seating at a wedding and has not worked on ShaadiOS. Ask them to use whichever phone or laptop they would use at the venue. If using the local server on a laptop, a narrow browser window is sufficient for checking layout. Record a simulated viewport as such.

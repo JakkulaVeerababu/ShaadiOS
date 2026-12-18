@@ -18,7 +18,9 @@ The video shows the local AWS implementation. Run it with the [local AWS instruc
 
 ![ShaadiOS proposing six moves to seat a late family of eight](docs/screenshots/03-six-moves.png)
 
-## For judges: the story in one minute
+[Release verification](docs/evidence/public-demo-2026-12-18.md) · [Printable review invitation](docs/review-invitation.png) · [Technical notes](docs/technical-notes.md)
+
+## The story in one minute
 
 1. **Six moves, proven fewest.** A family of 8 arrives; 8 places are free but scattered.
    The solver seats them with 6 existing guests moving and proves no plan moves fewer.
