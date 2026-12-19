@@ -2,6 +2,7 @@ import { CpModel, CpSat, weightedSum, type BoolVar } from "cp-sat-wasm";
 import { groupsOf, groupName, pairParts } from "./logic";
 import { verify, buildMoves } from "./browserChecks";
 import { applyEdit } from "./browserDomain";
+import { localRepair, movementBound } from "./repairBounds";
 import type { EventView, Proposal, Reason, Remedy } from "./types";
 
 const messages={
@@ -12,15 +13,28 @@ const messages={
   MODEL_INVALID:"Calculation unavailable."
 };
 
-// One integer weight larger than all warmth wishes makes the objective lexicographic.
-async function solve(ev: EventView, budget=5):Promise<Proposal> {
+export async function solve(ev: EventView, budget=5):Promise<Proposal> {
   const started=performance.now();
+  let hint: Proposal | undefined;
+  if (budget >= 3 && ev.counts.assigned && ev.tables.length * groupsOf(ev.guests).size > 3500) {
+    const near = localRepair(ev);
+    if (near) {
+      const attempt = await search(near, 0.6, performance.now());
+      if (attempt.assignments && verify(ev, attempt.assignments).every(c=>c.ok)) hint=attempt;
+    }
+  }
+  return search(ev, budget, started, hint);
+}
+
+// One integer weight larger than all warmth wishes makes the objective lexicographic.
+async function search(ev: EventView, budget:number, started:number, hint?:Proposal):Promise<Proposal> {
   const elapsed=()=> (performance.now()-started)/1000;
   const base = (status:Proposal["status"]):Proposal=>({
     eventId:ev.eventId,baseRevision:ev.revision,proposalId:null,status,message:messages[status],seconds:elapsed(),
   });
   const people=ev.guests.filter(g=>g.confirmed);
   const groups=groupsOf(people);
+  const withinBudget = hint ? movementBound(ev, groups, hint.moveCount!) : null;
   const map = new Map(people.map(g=>[g.id,g.groupId]));
   const free = new Map(ev.tables.map(t=>[t.id, {places:t.capacity, wheelchair:t.wheelchairSpaces}]));
   const fixed=new Map<string,string>();
@@ -60,7 +74,9 @@ async function solve(ev: EventView, budget=5):Promise<Proposal> {
       const f=free.get(t.id)!;
       if(party.length>f.places || wheel>f.wheelchair || neighbors.some(n=>fixed.get(n)===t.id) ||
         (t.warmth!=="warm" && party.some(g=>g.needsWarmth))) continue;
+      if (withinBudget && !withinBudget(party,t)) continue;
       const x=model.newBoolVar();
+      if(hint) model.addHint(x,hint.assignments![party[0].id]===t.id);
       choices.set(t.id,x);
       for(const n of neighbors){
         const previous=entries.get(n)?.get(t.id);
@@ -88,14 +104,17 @@ async function solve(ev: EventView, budget=5):Promise<Proposal> {
   let optimal=true;
   if(vars.length){
     model.minimize(weightedSum(vars,costs));
-    const res=await CpSat.solve(model,{executor:"direct",numWorkers:1,maxTimeInSeconds:budget,randomSeed:7});
+    const res=await CpSat.solve(model,{executor:"direct",numWorkers:1,maxTimeInSeconds:Math.max(.05,budget-elapsed()),randomSeed:7});
     // The WASM package returns enum names or numbers depending on the decoder.
     const status=res.statusName();
-    if(status==="INFEASIBLE") return base("INFEASIBLE");
+    if(status==="INFEASIBLE") return hint ? {...base("MODEL_INVALID"),diagnosticRef:"bounds-check"} : base("INFEASIBLE");
     if(status==="MODEL_INVALID") return base("MODEL_INVALID");
-    if(!res.hasSolution) return base("UNKNOWN");
-    optimal=status==="OPTIMAL";
-    for(const [id,row] of entries) for(const [tid,x] of row) if(res.booleanValue(x)) chosen.set(id,tid);
+    if(!res.hasSolution && !hint) return base("UNKNOWN");
+    optimal=res.hasSolution && status==="OPTIMAL";
+    for(const [id,row] of entries) {
+      if (!res.hasSolution) chosen.set(id,hint!.assignments![groups.get(id)![0].id]);
+      else for(const [tid,x] of row) if(res.booleanValue(x)) chosen.set(id,tid);
+    }
   }
   const assignments=Object.fromEntries(people.map(g=>[g.id,chosen.get(g.groupId)!]));
   const checks=verify(ev,assignments);
@@ -151,12 +170,17 @@ export async function proposeInBrowser(ev:EventView) {
     if(!issue.guestIds.length) for(const g of ev.guests)if(g.locked && g.table===issue.table)blocked.add(g.groupId);
     reasons.push({kind:issue.kind,message:issue.message});
   }
-  const candidates=[...groups].filter(([,gs])=>gs.length>=3 && !gs.some(g=>g.locked));
+  // A split command covers the whole party, including members still awaiting an RSVP.
+  // Never test a partial split or silently change someone's attendance.
+  const pending=new Set(ev.guests.filter(g=>!g.confirmed).map(g=>g.groupId));
+  const candidates=[...groups].filter(([id,gs])=>!pending.has(id) && gs.length>=3 && !gs.some(g=>g.locked));
   const forced=new Map<string,string[]>();
   for(const [gid] of groups){
     if(fixed.has(gid))continue;
     const tables=eligible(gid);
-    if(tables.length===0) reasons.push({kind:"noTable",message:"No single table meets all the requirements for "+name(gid)+"."});
+    if(tables.length===0) reasons.push({kind:"noTable",message:pending.has(gid)
+      ? "No single table fits all "+groups.get(gid)!.length+" confirmed members of "+name(gid)+". Check available places or resolve the remaining RSVPs before splitting this party."
+      : "No single table meets all the requirements for "+name(gid)+"."});
     if(tables.length!==1)continue;
     const id=tables[0].id;
     forced.set(id,[...forced.get(id)??[],gid]);
@@ -180,7 +204,7 @@ export async function proposeInBrowser(ev:EventView) {
       const parts=pairParts(gs.map(g=>g.id));
       const trial=await solve(applyEdit(ev,{type:"splitGroup",groupId:id,parts,consentConfirmed:true}),1);
       if(trial.proposalId)remedies.push({kind:"splitGroup",groupId:id,parts,movesIfApplied:trial.moveCount!,
-        question:"Can "+name(id)+" sit in pairs?",outcome:"A checked plan seats everyone if the party agrees to split."});
+        question:"Can "+name(id)+(gs.length%2 ? " sit in smaller groups?" : " sit in pairs?"),outcome:"A checked plan seats everyone if the party agrees to split."});
     }
   }
   if(!reasons.length)reasons.push({kind:"conflict",message:"No arrangement satisfies all current party sizes, promises and table requirements. Check the groups and available places."});

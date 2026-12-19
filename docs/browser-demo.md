@@ -11,6 +11,16 @@
 5. Four people move, 388 keep their tables and the eight new arrivals get places. Approve the change and open **Usher** for the three steps. Try Hindi or Telugu, tick a step and reload.
 6. For a different problem, start another fresh demo. Change T01 from warm to sheltered. Check the warning, review the tested release of the promise to Dadi and her companion and recalculate only with their agreement.
 
+## A one-tab rehearsal
+
+1. From a fresh demo confirm the Sharmas, find a plan and choose **Preview moves**. Use **Next step**, **Full hall** or the slider to check the sequence.
+2. Return to the open proposal and choose **What if they stay at T02?** under the friends’ move. Run the simulation. The new promise blocks the proposal.
+3. Choose **Test with consent** on the suggested split. The comparison shows six moves in the open proposal and four in the trial. Close the simulator. The original proposal is still open and the cousins are still together.
+4. Approve the original plan. Open **Arrival desk**, search for **G393**, and check the approved table. Invitations contain the event and guest IDs. Check the guest's identity separately. Try recording an arrival and undoing it.
+5. Switch to **Usher**, acknowledge the first instruction and mark it done when the party has moved. A second tab sees the progress. A new approval reconciles remaining moves with the recorded locations.
+
+For independent trials, open the [resilience check](https://jakkulaveerababu.github.io/ShaadiOS/#resilience) or [large wedding](https://jakkulaveerababu.github.io/ShaadiOS/#scale). A missing resource can affect a single step even when the final seats are still valid. A time limit leaves the answer unresolved.
+
 ## What runs where
 
 | Component | Public demo | Local AWS demonstration |
@@ -19,7 +29,9 @@
 | Solver | OR-Tools CP-SAT via cp-sat-wasm in a dedicated Web Worker | Python OR-Tools in a Lambda container |
 | Storage | Same-origin local storage in one browser profile | DynamoDB Local on a Docker network |
 | Approval | Web Locks API, revision and full independent rule check | Conditional revision write and independent Python validator |
-| Usher and vendor output | Language switch, checklist, print, explicit manual drafts | Same workflow through the API |
+| Usher progress | Shared between tabs in this browser profile | Saved in DynamoDB Local through the API |
+| Simulator and arrival desk | Local worker, QR scanning and browser-local check-in records | Same device-local tools alongside the API |
+| Vendor output | Explicit manual drafts | Explicit manual drafts |
 
 Use fictional records. Anyone with access to the same browser profile and origin can read locally stored data. Clearing site data removes those records. Links to imported events work in other tabs on that profile. A different device cannot load those events. No provider secret or hosted API is needed. The optional protected [AWS configuration](cloud-deploy.md) uses a separate origin and role checks. [Provider messages](messaging.md) are off in both demonstrations.
 
@@ -43,7 +55,11 @@ In another terminal at the repository root, run the two-tab test in a fresh Chro
 Set-Location web
 npx playwright install chromium
 node e2e/browser-demo.cjs http://localhost:5191/ShaadiOS/
+npx playwright test -c playwright.static.config.ts
 node e2e/browser-demo.cjs https://jakkulaveerababu.github.io/ShaadiOS/
+$env:SHAADIOS_PREVIEW = "https://jakkulaveerababu.github.io/ShaadiOS/"
+npx playwright test -c playwright.static.config.ts
+Remove-Item Env:SHAADIOS_PREVIEW
 ```
 
 Only the contents of `web/dist` and an empty `.nojekyll` file belong in the root of the `gh-pages` branch. The code and source video live on `main`. Keep the two builds separate. Clear `VITE_BROWSER_DEMO` before running the regular Vite client against SAM.

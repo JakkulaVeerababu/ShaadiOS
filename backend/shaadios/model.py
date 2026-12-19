@@ -61,6 +61,9 @@ class EventState(Strict):
     lastApprovalId: Optional[str] = None
     approvedRevision: Optional[int] = None
     handoff: list[dict] = []
+    # Usher progress is versioned separately so a tick never invalidates a seating proposal.
+    progressVersion: int = 0
+    directionsRevised: bool = False
     groupNames: dict[str, str] = {}
     history: list[dict] = []
 
@@ -184,6 +187,13 @@ class ProposalRequest(Strict):
 class ApprovalRequest(Strict):
     baseRevision: int
     proposalId: str = Field(min_length=1, max_length=64)
+
+
+class HandoffRequest(Strict):
+    baseRevision: int = Field(strict=True, ge=1)
+    progressVersion: int = Field(strict=True, ge=0)
+    order: int = Field(strict=True, ge=1)
+    status: Literal["pending", "acknowledged", "done"]
 
 
 # ---------------------------------------------------------------- input checks

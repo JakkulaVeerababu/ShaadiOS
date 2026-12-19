@@ -23,6 +23,10 @@ export function groupsOf(guests: Guest[]): Map<string, Guest[]> {
   return m;
 }
 
+export function canProtect(gs: Guest[]) {
+  return !!gs[0]?.table && gs.every(g => g.confirmed && !g.locked && g.table === gs[0].table);
+}
+
 export function searchGuests(guests: Guest[], query: string, limit = 12): Guest[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
@@ -81,7 +85,7 @@ export function tableDeltas(moves: Move[]): { leaving: Record<string, number>; a
 export type StepState = "done" | "current" | "todo";
 
 export function journey(ev: EventView, proposal: Proposal | null, hasPending: boolean): { label: string; state: StepState }[] {
-  const settled = ev.counts.waiting === 0 && !!ev.lastApprovalId && !hasPending && !ev.attention?.length;
+  const settled = ev.counts.waiting === 0 && ev.approvedRevision===ev.revision && !hasPending && !ev.attention?.length;
   const confirm: StepState = hasPending && !proposal && !ev.attention?.length ? "current" : "done";
   const plan: StepState = settled || proposal ? "done" : confirm === "current" ? "todo" : "current";
   const review: StepState = proposal ? "current" : settled ? "done" : "todo";

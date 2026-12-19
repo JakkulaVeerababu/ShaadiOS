@@ -48,7 +48,7 @@ test("heater fails at T01: settled guest flagged, tested release, two moves", as
   await expect(page.locator(".timeline")).toContainText("Dadi (Kamala Mehra) and Suresh Mehra (companion)");
   await expect(page.locator(".timeline")).toContainText("T01 is no longer warm and Dadi requires warmth");
   await page.getByRole("button", { name: "Approve plan" }).click();
-  await expect(stat(page, "Approved revision")).toHaveText("4");
+  await expect(stat(page, "Current revision")).toHaveText("4");
   await expect(page.locator(".banner.attention")).toHaveCount(0);
 });
 
@@ -75,7 +75,7 @@ test("a cancellation frees places and the repair moves fewer guests", async ({ p
 
 test("CSV check reports problems by row without saving anything", async ({ page }) => {
   await page.goto("/?event=e2e-import");
-  await expect(stat(page, "Approved revision")).toHaveText("1");
+  await expect(stat(page, "Current revision")).toHaveText("1");
   await page.getByText("Check a guest list from a spreadsheet (CSV)").click();
   await page.getByLabel("Tables sheet").setInputFiles({
     name: "tables.csv", mimeType: "text/csv",
@@ -97,7 +97,7 @@ test("CSV check reports problems by row without saving anything", async ({ page 
   await problems.scrollIntoViewIfNeeded();
   await snap(page, "13-csv-check");
   await page.reload();
-  await expect(stat(page, "Approved revision")).toHaveText("1");
+  await expect(stat(page, "Current revision")).toHaveText("1");
 });
 
 test("keyboard shortcuts: ? sheet, / search, F plan, U usher, never approve by key", async ({ page }) => {

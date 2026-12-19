@@ -14,11 +14,21 @@ redirected, and lets the organiser approve it. The organiser makes the final dec
 
 All guest data in this repository is fictional. The public app runs CP-SAT in your browser and saves changes in that browser profile. Use the same profile for both tabs. Choose **Start a fresh demo** to replay the wedding without erasing any work.
 
+### Try a disruption without changing a seat
+
+| Try it | What to look for |
+|---|---|
+| [Simulate a late RSVP](https://jakkulaveerababu.github.io/ShaadiOS/#simulate) | On a fresh demo, run the trial and preview all three steps. Eight people arrive, six change tables and 386 stay put. |
+| [Find the heater that matters most](https://jakkulaveerababu.github.io/ShaadiOS/#resilience) | Check the four heated tables. Select T01 and try the alternative if Dadi and her companion agree to move. |
+| [Run a 1,000-guest wedding](https://jakkulaveerababu.github.io/ShaadiOS/#scale) | Choose **Run simulation**. A generated wedding has 100 tables, no promised places and eight late guests. Inspect the evidence and compare with smaller trials. |
+
+The simulator works on a copy. A simulation cannot publish a seating assignment, change an RSVP or replace a proposal awaiting approval.
+
 The video shows the local AWS implementation. Run it with the [local AWS instructions](#local-aws-path-sam-cli--dynamodb-local) or follow the [public rehearsal guide](docs/browser-demo.md) without installing anything.
 
 ![ShaadiOS proposing six moves to seat a late family of eight](docs/screenshots/03-six-moves.png)
 
-[Release verification](docs/evidence/public-demo-2026-12-18.md) · [Printable review invitation](docs/review-invitation.png) · [Technical notes](docs/technical-notes.md)
+[Release verification](docs/evidence/repair-2026-12-19.md) · [Printable review invitation](docs/review-invitation.png) · [Technical notes](docs/technical-notes.md)
 
 ## The story in one minute
 
@@ -66,12 +76,14 @@ flowchart LR
 | Stale save | If another organiser saves a change (e.g. locks the friends) the old proposal is rejected with HTTP 409 by a revision-conditional write. The new lock survives. |
 | Conflict | With the friends locked, no plan exists. The app says why ("T01 is the only table with room for … 12 people for 8 places") and offers a remedy it has already tested on a copy: "Can the cousins sit in pairs?" |
 | Consent | Splitting a group requires an explicit consent tick. Then: **4 moves, 388 unchanged**. |
-| Handoff | The usher view shows only approved destinations in a workable order. No drafts, rules or needs. |
+| Handoff | Ushers acknowledge and complete steps in order. Refreshing, recalculating or approving an identical plan preserves progress. Unsafe changes pause the sheet until a revised order is approved. Duplicate names include guest IDs. |
+| Rehearsal | Try 12 changes, compare two results and replay the routes. From a proposal, choose **What if they stay at T02?** to test an extra promise and a consent-based alternative. |
+| Arrival desk | Print invitations, scan a QR code, open an image or search by guest ID. Check-in and destination display require a current, complete approval. Check-ins and corrections are shared between tabs of this browser profile. |
 | Cancellation | "Cancel attendance…" (with confirmation) frees the party's places in the approved chart; the same repair flow then uses them. With the late family confirmed and the college friends cancelled: **4 moves instead of 6**. |
 | Venue change | Open a table and record what the venue team reports (heater failed, fewer places, table unusable). The chart is kept, affected guests are flagged on a banner and the map, and settled guests move only through an approved plan. T01's heater failing: "Dadi and companion are promised T01, which is no longer warm" plus a tested option to release that promise (2 moves to warm T02). |
 | CSV import | Choose **New wedding** to download templates or load the sample sheets. Check both files, see errors by file, row and column, then create a separate wedding. Choose whether unseated guests are confirmed or pending. The browser remembers the last five wedding links. Creation is available in the browser demo and on the local API. |
 | Compare | Switch the map between current and proposed seats. After changing inputs and solving again, compare proposed moves, new assignments, total seated and unmet warmth wishes with the last successful proposal in this tab. |
-| Explore and export | Zoom the hall, search by table ID, filter by availability or access and browse guests by status or need. **Export chart** downloads only saved assignments by table, guest ID and name. Invalid or known outdated charts cannot be exported. |
+| Explore and export | Zoom the hall, search by table ID, filter by availability or access and browse guests by status or need. Download the saved chart and waiting list separately. Partial and unapproved charts are labelled. Unsafe or outdated charts cannot be exported. |
 | Paused directions | An unsafe or out-of-date chart pauses the usher view. After a correction, refresh the latest revision to see approved instructions. |
 | Solver evidence | Each proposal opens a "How we know this is right" panel: how the search was narrowed (131 parties, 128 fixed by promises, 114 table options ruled out, 6 real choices), the proven lower bound from CP-SAT, and the seven rules the independent checker verified with counts. |
 | Live awareness | Every open tab checks for newer revisions every 4 seconds. When another organiser saves, a banner names the change ("Locked College friends at T02.") and says the open proposal can no longer be approved. The server still enforces this with HTTP 409. |
@@ -123,7 +135,7 @@ Docker is unavailable. The public GitHub Pages version uses the [browser build](
 
 ## Tests
 
-The 18 December run passed 101 pytest tests, 42 Vitest tests and 17 Chromium browser tests. Both Vite builds passed. The [static browser smoke test](web/e2e/browser-demo.cjs) runs separately against a preview or GitHub Pages.
+See the [19 December checks and results](docs/evidence/repair-2026-12-19.md). The [static browser smoke test](web/e2e/browser-demo.cjs) and [six deployment checks](web/playwright.static.config.ts) run separately against a preview or GitHub Pages.
 
 ```powershell
 python -m pytest -q
@@ -162,6 +174,14 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Screenshots
 
+| Compare alternatives | Check each heater | Rehearse a route |
+|---|---|---|
+| ![Comparing six moves and four](docs/screenshots/18-simulator.png) | ![Four heater tests with T01 flagged](docs/screenshots/19-resilience.png) | ![Cousins moving from T01 to T02](docs/screenshots/20-replay.png) |
+
+| Check in by invitation | Acknowledge a direction |
+|---|---|
+| ![Fictional guest QR and approved destination](docs/screenshots/21-arrival.png) | ![Usher checklist showing the first step acknowledged](docs/screenshots/22-usher.png) |
+
 | Importing checked sheets |
 |---|
 | ![New wedding from checked sample sheets](docs/screenshots/17-import.png) |
@@ -194,10 +214,10 @@ hardware and solver settings, are in [docs/evidence](docs/evidence/).
 
 ## Limitations
 
-- The SAM + DynamoDB Local path was run end to end on 18 December 2026 (see [local verification](docs/evidence/sam-local-2026-12-18.md)). The automated Playwright tests use the same handler through the plain local server, not SAM.
+- The SAM + DynamoDB Local path was run end to end on 19 December 2026 (see [local verification](docs/evidence/repair-2026-12-19.md)). The automated Playwright tests use the same handler through the plain local server.
 - A [wedding planner session](docs/usability-session.md) and [independent human language reviews](docs/language-review.md) are pending. Automated checks and AI-assisted proofreading have been completed.
 - The public and local demos use fictional records and have no sign-in. Neither is suitable for private wedding data. The public site does not sync between devices.
-- The reference wedding has few movable guests. The [latest generated trials](docs/evidence/scale-2026-12-18.json) used 500 or 1,000 places. All 18 plans passed independent validation. For the hardest 1,000-place case with 984 movable guests, the median time was 5.113 s. The solver found a six-move plan without proving the minimum. These results describe one computer and a specific pattern of disruptions.
+- The reference wedding has few movable guests. The [earlier Python benchmark](docs/evidence/scale-2026-12-18.json) used different examples from the [browser trials](docs/evidence/repair-2026-12-19.md). All 18 Python plans passed independent validation. For the hardest 1,000-place case with 984 movable guests, the median time was 5.113 s. The solver found a six-move plan without proving the minimum. Results vary by device and disruption.
 - The optional AWS cloud template passes `sam validate --lint`. Hosted Cognito, role enforcement against a live account and provider delivery remain unverified.
 - Warmth and access come from the venue team; a coordinate on the drawing cannot verify an aisle or a route.
 - A valid final layout does not by itself guarantee a walking sequence; swaps with no free place are flagged for coordination.

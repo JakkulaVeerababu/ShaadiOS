@@ -89,7 +89,21 @@ When the option to confirm unseated guests is on, they enter the waiting list an
 
 A comparison with the previous successful proposal keeps only counts and the source revision in the current tab. It cannot restore an old proposal. While a stale revision reloads, edit, solve and approval controls stay disabled. Chart export uses only saved assignments. It quotes spreadsheet cells, escapes formula prefixes and excludes unseated guests and seating requirements.
 
-An usher's progress is keyed by wedding, approved revision and move order. Cancelled guests are removed without renumbering the remaining steps. The move ordering checks available places, wheelchair spaces and separation as parties move. A step requiring coordination is flagged for staff to handle together.
+The usher sheet records pending, acknowledged and completed directions. `POST /events/{eventId}/handoff` checks both the event revision and the progress version before updating the next step. A concurrent write produces a conflict. Acknowledgement alone leaves guests at their physical origin. A completed step moves them to the destination. Only the most recent reversible completion can be undone.
+
+On approval, the service rebuilds unfinished routes from those physical origins. Confirmed steps retained from a previous approval become final. An unchanged approval at the current approved revision preserves the sheet. After edits, a valid final chart can still require a different transfer order. The read and write paths pause the old directions in that case. Staff handle coordinated moves together.
+
+### Large repairs in the browser
+
+For large models the solver first tries to keep full, unaffected tables fixed on a temporary copy. If that search fails, the full model still runs. A candidate must pass all seven checks against the original chart. The main search gets those assignments as hints and an upper bound on the number of people moving. A restricted search alone can never certify the minimum.
+
+With a verified candidate moving M guests, a new party cannot improve or tie it at a table where seating them would displace more than M people. When only one table remains, reserve the new party's places for this bound. For an existing party, sum the unavoidable departures at each table, accounting for the fact that a departure from an already overfull table helps relieve the excess. Exclude a placement only when this lower bound exceeds M. [The exhaustive test](../web/src/repairBounds.test.ts) checks this pruning independently against small enumerated charts.
+
+The simulator has no write access to the event store. It posts hypothetical charts to a separate worker and strips the proposal ID before returning any result. A resilience scan changes one table per trial and counts unresolved searches separately. Losing heating or wheelchair capacity counts only the people who require that resource at the affected table.
+
+### Guest check-in
+
+Each invitation QR encodes an application marker, version, wedding ID and guest ID. Names, seating needs and destinations stay out of the code. Staff verify identity separately. The desk checks the latest approved revision before saving attendance. Both local and public versions use browser storage and Web Locks for attendance. A QR image is decoded on the device, and the camera stream stops when the scanner closes.
 
 Errors: 400 unreadable JSON, 404 unknown event/proposal, 409 stale revision,
 422 invalid fields or contradictory input. A search with no solution is a 200 with

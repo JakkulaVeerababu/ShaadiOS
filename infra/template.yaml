@@ -66,6 +66,11 @@ Resources:
           Properties:
             Path: "/events/{eventId}/handoff"
             Method: GET
+        UpdateHandoff:
+          Type: Api
+          Properties:
+            Path: "/events/{eventId}/handoff"
+            Method: POST
         Preflight:
           Type: Api
           Properties:

@@ -27,6 +27,7 @@ ROUTES = [
     _route("GET", "/access", None, access.MEMBERS),
     _route("GET", "", service.get_event, access.PLANNERS),
     _route("GET", "/handoff", service.handoff, access.MEMBERS),
+    _route("POST", "/handoff", service.update_handoff, access.ORGANIZERS | {"usher"}),
     _route("PATCH", "", service.apply_command, access.ORGANIZERS),
     _route("POST", "/proposals", service.create_proposal, access.ORGANIZERS),
     _route("POST", "/approvals", service.approve, access.ORGANIZERS),

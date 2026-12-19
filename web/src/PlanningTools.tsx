@@ -10,7 +10,8 @@ export function Overview({ ev }: { ev: EventView }) {
     {label:"Seated", value:c.assigned, detail:"of " + c.places + " places", Icon: Armchair},
     {label:"Waiting", value:c.waiting, detail:c.waiting ? "need a table" : "all assigned", Icon: Clock3, style:c.waiting ? "attn" : "calm"},
     {label:"Locked", value:c.locked, detail:"promised places", Icon: LockKeyhole},
-    {label:"Approved revision", value:ev.revision, detail:"current chart", Icon: BookOpenCheck, style:"rev"},
+    {label:"Current revision", value:ev.revision, detail: ev.approvedRevision === ev.revision ? "approved" :
+      ev.approvedRevision ? "last approved · "+ev.approvedRevision : "awaiting approval", Icon: BookOpenCheck, style:"rev"},
   ];
   return <section className="stats" aria-label="Wedding overview">
     {stats.map(({label,value,detail,Icon,style}) => <div key={label} className={"stat " + (style || "")}>
@@ -21,27 +22,42 @@ export function Overview({ ev }: { ev: EventView }) {
   </section>;
 }
 
-export function chartCsv(ev: EventView) {
-  // Encode spreadsheet cells as text even if a user-entered name starts with a formula.
+// Shared spreadsheet escaping for both lists. Neither includes private seating constraints.
+function sheet(rows: string[][]) {
   const cell = (x: string) => '"' + (/^\s*[=+@-]/.test(x) ? "'" : "") + x.replaceAll('"', '""') + '"';
+  return "\uFEFF" + rows.map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+export function waitingCsv(ev: EventView) {
+  return sheet([["Guest ID","Guest"], ...ev.guests.filter(g=>g.confirmed && !g.table).map(g=>[g.id,g.label])]);
+}
+export function chartCsv(ev: EventView) {
   const rows = ev.guests.filter(g => g.confirmed && g.table)
     .sort((a,b) => a.table!.localeCompare(b.table!, "en", {numeric:true}) || a.id.localeCompare(b.id))
     .map(g => [g.table!,g.id,g.label]);
-  return "\uFEFF" + [["Table","Guest ID","Guest"], ...rows].map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  return sheet([["Table","Guest ID","Guest"], ...rows]);
 }
 
 export function ExportChart({ev, disabled}: {ev:EventView;disabled:boolean}) {
-  function save() {
+  const {waiting, assigned, confirmed}=ev.counts;
+  const approved=ev.revision===ev.approvedRevision;
+  const status=waiting ? "partial-"+assigned+"-of-"+confirmed : approved ? "approved" : "unapproved";
+  function save(list=false) {
     const a = document.createElement("a");
-    const href = URL.createObjectURL(new Blob([chartCsv(ev)], {type:"text/csv;charset=utf-8"}));
+    const href = URL.createObjectURL(new Blob([list ? waitingCsv(ev) : chartCsv(ev)], {type:"text/csv;charset=utf-8"}));
     a.href = href;
-    a.download = "seating-" + ev.eventId + "-r" + ev.revision + ".csv";
+    a.download = (list ? "waiting-"+waiting : "seating-"+status) + "-" + ev.eventId + "-r" + ev.revision + ".csv";
     a.click();
     setTimeout(()=>URL.revokeObjectURL(href), 3000);
   }
-  return <button type="button" className="btn btn-secondary export" onClick={save}
-    title="Only approved table assignments. Excludes private rules and pending guests."
-    disabled={disabled || ev.counts.assigned === 0 || !!ev.attention?.length}><Download size={16} aria-hidden/> Export chart</button>;
+  return <div className="chart-downloads">
+    {!!waiting && <button type="button" className="btn btn-secondary export" disabled={disabled} onClick={()=>save(true)}>
+      <Download size={15} aria-hidden/>Waiting list · {waiting}</button>}
+    <button type="button" className="btn btn-secondary export" onClick={()=>save()}
+      title="Only saved table assignments. Excludes previews, private rules and pending guests."
+      disabled={disabled || !assigned || !!ev.attention?.length}>
+      <Download size={15} aria-hidden/>{waiting ? "Partial chart · "+assigned+"/"+confirmed : approved ? "Export chart" : "Export unapproved chart"}
+    </button>
+  </div>;
 }
 
 export function TableGuide({ev, current, future, changed, onPick}: {
@@ -86,7 +102,7 @@ export function NextStep({ev}: {ev:EventView}) {
     "Find a plan to see who would move. Your chart stays unchanged until you approve." :
     "Find a plan to assign the first tables. Review each group before approving."]
     : pending ? ["Check the pending RSVP", "Open a party below to confirm attendance, then find a plan."]
-    : ["Everyone has a place", "Use the map to review each table or add a walk-in below."];
+    : ["Review the current chart", "Find a plan and approve the seating to open check-in and usher directions."];
   return <section className="next-step"><CalendarCheck2 size={24} aria-hidden/>
     <div><h2>{headline}</h2><p>{detail}</p></div></section>;
 }

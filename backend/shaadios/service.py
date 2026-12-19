@@ -10,9 +10,10 @@ from datetime import datetime, timezone
 from pydantic import Field, StrictBool, ValidationError
 
 from .explain import explain
+from .handoff import active_steps, can_update, instruction_view, needs_route_review, reconcile
 from .model import (AddGuest, AddSeparation, Guest, RemoveSeparation, UpdateGuest,
                     ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
-                    PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
+                    HandoffRequest, PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
                     Strict, check_event_file, check_groups_and_pairs, split_group_ids, state_from_file)
 from .messaging import enabled as messaging_enabled
 from .moves import build_moves, group_name
@@ -57,6 +58,9 @@ def _save(state: EventState, expected: int) -> None:
         get_store().put_state(state.model_dump(), expected)
     except ConflictError as exc:
         current = _load(state.eventId)
+        if current.revision == expected and current.progressVersion != state.progressVersion:
+            raise ApiError(409, "progressChanged", "An usher saved progress. Refresh before saving again.",
+                           {"currentRevision": current.revision}) from exc
         raise _stale(current, expected) from exc
 
 
@@ -501,6 +505,8 @@ def approve(event_id: str, body: dict) -> dict:
         raise ApiError(422, "proposalInvalid", "The proposal no longer passes the seating rules.",
                        check["violations"])
     moves = build_moves(state, proposal["assignments"])
+    if not moves and state.approvedRevision == state.revision:
+        return {"alreadyApplied": True, **view(state)}
     new = state.model_copy(deep=True)
     new.assignments = dict(proposal["assignments"])
     new.revision = state.revision + 1
@@ -509,8 +515,7 @@ def approve(event_id: str, body: dict) -> dict:
     first = sum(m["count"] for m in moves if m["firstAssignment"])
     _log(new, "approve", f"Approved a plan: {proposal['moveCount']} existing guests move, "
                          f"{first} first seats.", proposalId=req.proposalId)
-    new.handoff = [{"order": m["order"], "guestIds": m["guestIds"], "from": m["from"], "to": m["to"],
-                    "coordinated": m["coordinated"]} for m in moves]
+    new.handoff, new.directionsRevised = reconcile(state, new.assignments)
     _save(new, state.revision)
     return {"alreadyApplied": False, **view(new)}
 
@@ -525,29 +530,26 @@ def dispatch_message(event_id: str, body: dict) -> dict:
 def handoff(event_id: str) -> dict:
     """Usher view: approved destinations only. No drafts, rules, needs or notes."""
     state = _load(event_id)
-    # An edited venue or requirement may invalidate an otherwise approved move.
-    # Do not issue directions to staff until the organiser repairs the chart.
-    paused = bool(attention(state))
-    instructions = []
-    if state.lastApprovalId and not paused:
-        moves = state.handoff
-        if moves and "guestIds" not in moves[0]:
-            # Older saves included labels only. Use the stored proposal for reliable
-            # identities in case labels have since changed or were never unique.
-            previous = get_store().get_proposal(event_id, state.lastApprovalId)
-            moves = previous.get("moves", []) if previous else []
-        guests = state.guest_map()
-        for move in moves:
-            labels = [guests[gid].label for gid in move["guestIds"]
-                      if state.assignments.get(gid) == move["to"]]
-            if labels:
-                # Keep step numbers stable so a cancelled party never shifts a tick
-                # on the usher's device to the next instruction.
-                instructions.append({"order": move["order"], "from": move["from"], "to": move["to"],
-                                     "coordinated": move["coordinated"], "labels": labels})
-    return {
-        "eventId": event_id,
-        "approvedRevision": state.approvedRevision,
-        "paused": paused,
-        "instructions": instructions,
-    }
+    return instruction_view(state, paused=bool(attention(state)) or needs_route_review(state))
+
+
+def update_handoff(event_id: str, body: dict) -> dict:
+    """Record one physical step without granting permission to change the chart."""
+    req = HandoffRequest.model_validate(body)
+    state = _load(event_id)
+    if req.baseRevision != state.revision:
+        raise _stale(state, req.baseRevision)
+    if not state.lastApprovalId or attention(state) or needs_route_review(state):
+        raise ApiError(409, "paused", "Check the current directions with the organiser.")
+    if req.progressVersion != state.progressVersion:
+        raise ApiError(409, "progressChanged", "The instructions changed. Refresh before continuing.")
+    steps = active_steps(state)
+    if not can_update(steps, req.order, req.status):
+        raise ApiError(422, "invalidStep", "Follow the steps in order and undo only the last completed step.")
+    state.handoff = [{**s, "status": req.status} if s["order"] == req.order else s for s in steps]
+    state.progressVersion += 1
+    try:
+        get_store().put_state(state.model_dump(), state.revision, expected_progress=req.progressVersion)
+    except ConflictError as exc:
+        raise ApiError(409, "progressChanged", "The instructions changed. Refresh before continuing.") from exc
+    return instruction_view(state, paused=needs_route_review(state))

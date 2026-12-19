@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, EVENT_ID, browserMode } from "./api";
 import { Activity } from "./Activity";
 import { Review } from "./Review";
@@ -10,14 +10,29 @@ import { ConfirmDialog } from "./Dialogs";
 import { Celebration, Shortcuts } from "./Flourish";
 import { GuestPanel, SplitDialog } from "./GuestPanel";
 import { ImportCheck, startFreshDemo } from "./ImportCheck";
-import { groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
+import { canProtect, groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
 import { ProposalPanel } from "./ProposalPanel";
 import type { Command, EventView, Handoff, Proposal, Remedy, Table } from "./types";
 import { VenueMap } from "./VenueMap";
 import { LANGS, USHER_TEXT, type Lang } from "./usherText";
+import { UsherRun } from "./UsherRun";
 
 import { Overview, ExportChart, TableGuide, NextStep, useDialogFocus, wheelchairUse } from "./PlanningTools";
-import { ArrowLeft, Minus, Plus, Scan, FilePlus2 } from "lucide-react";
+import { ArrowLeft, Minus, Plus, Scan, FilePlus2, ScanLine, ShieldCheck, FlaskConical } from "lucide-react";
+import { MovementReplay } from "./MovementReplay";
+import "./rehearsal.css";
+const ArrivalDesk = lazy(()=>import("./ArrivalDesk").then(m=>({default:m.ArrivalDesk})));
+const Rehearsal = lazy(()=>import("./RehearsalPanel"));
+
+type PlannerTool = "scenario" | "resilience" | "arrival" | "scale";
+function linkedTool(): PlannerTool | null {
+  switch(location.hash) {
+    case "#simulate": return "scenario";
+    case "#resilience": return "resilience";
+    case "#scale": return "scale";
+    default: return null;
+  }
+}
 
 type Notice = { tone: "ok" | "warn" | "bad"; text: string } | null;
 type Pending = {
@@ -62,10 +77,14 @@ function VenueEditor({ table, busy, onSave }: { table: Table; busy: boolean; onS
           </select>
         </label>
         <label>Usable places
-          <input type="number" min={0} max={30} value={capacity} onChange={(e) => setCapacity(Math.max(0, Number(e.target.value)))} />
+          <input type="number" min={0} max={30} value={capacity} onChange={e => {
+            const places=Math.max(0,Math.min(30,Math.trunc(Number(e.target.value)||0)));
+            setCapacity(places);
+            setWheel(w=>Math.min(w,places));
+          }} />
         </label>
         <label>Wheelchair places
-          <input type="number" min={0} max={capacity} value={wheel} onChange={(e) => setWheel(Math.max(0, Number(e.target.value)))} />
+          <input type="number" min={0} max={capacity} value={wheel} onChange={e => setWheel(Math.min(capacity,Math.max(0,Math.trunc(Number(e.target.value)||0))))} />
         </label>
       </div>
       <div className="row-actions">
@@ -102,6 +121,13 @@ export default function App({role="organizer"}:{role?:Role}) {
   const usherOnly = role==="usher";
   const canEdit = role==="organizer";
   const allowImport = canEdit && !secureMode;
+  const [tool,setTool]=useState<PlannerTool|null>(linkedTool);
+  const [protect,setProtect]=useState<string|null>(null);
+  const closeTool=()=>{
+    if(linkedTool()) history.replaceState(history.state, "", "#plan");
+    setTool(null);
+    setProtect(null);
+  };
   const [ev, setEv] = useState<EventView | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   // Preserve only totals for a side-by-side comparison. A stale proposal cannot be reapplied.
@@ -144,23 +170,19 @@ export default function App({role="organizer"}:{role?:Role}) {
   const [pending, setPending] = useState<Pending>(null);
   const [celebrate, setCelebrate] = useState(0);
   const [showKeys, setShowKeys] = useState(false);
-  const [done, setDone] = useState<Record<number, boolean>>({});
   const [remote, setRemote] = useState<EventView | null>(null);
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("shaadios-usher-lang") as Lang) || "en");
   const T = USHER_TEXT[lang] ?? USHER_TEXT.en;
   const chooseLang = (l: Lang) => { setLang(l); localStorage.setItem("shaadios-usher-lang", l); };
-  const doneKey = handoff ? `shaadios-usher-${EVENT_ID}-${handoff.approvedRevision}` : null;
-  useEffect(() => {
-    if (!doneKey) return;
-    try { setDone(JSON.parse(localStorage.getItem(doneKey) ?? "{}")); } catch { setDone({}); }
-  }, [doneKey]);
-  const toggleDone = (order: number) => {
-    setDone((d) => {
-      const next = { ...d, [order]: !d[order] };
-      if (doneKey) localStorage.setItem(doneKey, JSON.stringify(next));
+  const acceptHandoff = useCallback((next: Handoff) => {
+    // Ignore a slow poll that started before a successful tick or approval.
+    setHandoff(old => {
+      if (old && old.revision != null && next.revision != null &&
+          (old.revision > next.revision || (old.revision === next.revision &&
+            (old.progressVersion ?? 0) > (next.progressVersion ?? 0)))) return old;
       return next;
     });
-  };
+  }, []);
 
   const say = (n: Notice) => {
     setNotice(n);
@@ -225,20 +247,17 @@ export default function App({role="organizer"}:{role?:Role}) {
     const tick = async () => {
       if (document.hidden || busyRef.current || revRef.current === null) return;
       try {
-        if(usherOnly) {
-          const sheet=await api.handoff();
-          setHandoff(sheet);
-          return;
-        }
+        if (usherOnly) return; // The restricted view only polls its own handoff below.
+        const sampled=revRef.current;
         const latest = await api.getEvent();
-        if (revRef.current !== null && latest.revision > revRef.current) setRemote(latest);
+        if (!busyRef.current && sampled===revRef.current && latest.revision!==sampled) setRemote(latest);
       } catch { if (!busyRef.current) setOffline(true); }
     };
     const t = setInterval(tick, 4000);
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    if (remote && ev && ev.revision >= remote.revision) setRemote(null);
+    if (remote && ev && ev.revision === remote.revision) setRemote(null);
   }, [ev, remote]);
   useEffect(() => {
     if (remote) setAnnounce(`Another organiser saved revision ${remote.revision}.`);
@@ -251,6 +270,8 @@ export default function App({role="organizer"}:{role?:Role}) {
       setView(location.hash === "#usher" ? "usher" : "plan");
       setWelcome(location.hash === "#welcome");
       setReviewing(location.hash === "#review");
+      setTool(linkedTool());
+      setProtect(null);
       setImporting(location.hash === "#import");
       setPending(null);
       setShowKeys(false);
@@ -265,16 +286,23 @@ export default function App({role="organizer"}:{role?:Role}) {
     setHandoff(null);
     if (view !== "usher" || !ev || offline || remote || stale !== null) return;
     let active = true;
-    api.handoff().then(sheet => {
-      if (active) setHandoff(sheet);
-    }).catch(e => {
-      if (active) {
-        setOffline(true);
-        say({ tone: "bad", text: e.message });
+    let loading = false;
+    const read = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const sheet = await api.handoff();
+        if (active) acceptHandoff(sheet);
+      } catch {
+        if (active) setOffline(true);
+      } finally {
+        loading = false;
       }
-    });
-    return () => { active = false; };
-  }, [view, ev?.revision, offline, remote, stale]);
+    };
+    read();
+    const timer = window.setInterval(() => { if (!document.hidden) read(); }, 4000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [view, ev?.revision, offline, remote, stale, acceptHandoff]);
 
   const handleError = (err: unknown) => {
     if (err instanceof ApiError && err.status === 409) {
@@ -381,7 +409,7 @@ export default function App({role="organizer"}:{role?:Role}) {
     setPending({
       kicker: "Attendance change",
       title: `Cancel ${groupName(groupId, ev.groupNames)}?`,
-      body: `${n} ${n === 1 ? "person leaves" : "people leave"} the confirmed list and ${n === 1 ? "their place is" : "their places are"} freed in the approved chart. Others stay where they are; find a plan to use the space.`,
+      body: `${n} ${n === 1 ? "person leaves" : "people leave"} the confirmed list. Their seats become available. Find a plan to use the space.`,
       consent: "The family has told us they are not coming.",
       confirmLabel: "Cancel attendance",
       tone: "danger",
@@ -398,7 +426,7 @@ export default function App({role="organizer"}:{role?:Role}) {
     setPending({
       kicker: "Venue change",
       title: change.capacity === 0 ? `Mark ${t.id} as unusable?` : `Update ${t.id}?`,
-      body: `${t.id}: ${parts.join(", ")}. The approved chart stays as it is; anyone whose seat no longer meets their needs is flagged, and settled guests are only moved by a plan you approve.`,
+      body: `${t.id} · ${parts.join(", ")}. Everyone keeps their current seat. We’ll flag any seat that no longer meets a guest’s needs. You can then review a new plan.`,
       consent: "The venue team has confirmed this change.",
       confirmLabel: "Save venue change",
       action: async () => { await runCommand({ type: "updateTable", tableId: t.id, ...change }); },
@@ -440,11 +468,12 @@ export default function App({role="organizer"}:{role?:Role}) {
   // Keyboard shortcuts. Approving is deliberately never a single key.
   const findRef = useRef(findPlan);
   findRef.current = findPlan;
-  const modalOpen = !!(pending || split || showKeys);
+  const modalOpen = !!(pending || split || showKeys || tool);
   useDialogFocus(modalOpen);
   useEffect(() => {
     if (welcome || importing || reviewing || usherOnly) return;
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       const typing = !!el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
@@ -474,7 +503,9 @@ export default function App({role="organizer"}:{role?:Role}) {
   const deltas = useMemo(() => tableDeltas(proposal?.moves ?? []), [proposal]);
   const changed = useMemo(() => new Set(proposal?.changedTables ?? []), [proposal]);
   const labels = useMemo(() => Object.fromEntries((ev?.guests ?? []).map((g) => [g.id, g.label])), [ev]);
-  const hasPending = useMemo(() => !!ev && [...groupsOf(ev.guests).values()].some((gs) => gs.some((g) => !g.confirmed)), [ev]);
+  const hasPending = !!ev?.counts.pending;
+  const protectable = useMemo(() => new Set([...groupsOf(ev?.guests ?? [])]
+    .filter(([,members]) => canProtect(members)).map(([id]) => id)), [ev]);
 
   const pickTable = (id: string) => {
     setSelectedTable(id);
@@ -555,6 +586,16 @@ export default function App({role="organizer"}:{role?:Role}) {
       </header>
 
       {view === "plan" && <Overview ev={ev} />}
+      {view==="plan" && canEdit && <div className="planner-actions no-print" role="group" aria-label="Wedding tools">
+        <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("scenario")}><FlaskConical size={17}/>Crisis simulator</button>
+        <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("resilience")}><ShieldCheck size={17}/>Resilience check</button>
+        <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("arrival")}><ScanLine size={17}/>Arrival desk</button>
+      </div>}
+      {view==="plan" && canEdit && tool && <Suspense fallback={<p role="status">Opening wedding tools…</p>}>
+        {tool==="arrival" ? <ArrivalDesk key={ev.eventId} ev={ev} disabled={readOnly || !!remote} onClose={closeTool}/> :
+          <Rehearsal key={ev.eventId+"-"+ev.revision+"-"+tool} ev={ev} initial={tool} protect={protect}
+            proposal={proposal} stale={!!remote || offline || stale!==null} onClose={closeTool}/>}
+      </Suspense>}
       {browserMode && view === "plan" && <div className="browser-mode">
         <span>Browser demo · Saved in this browser only · Use fictional data</span>
         <div>
@@ -604,7 +645,7 @@ export default function App({role="organizer"}:{role?:Role}) {
         <div className="banner attention" role="alert">
           <span className="banner-icon" aria-hidden="true">!</span>
           <div>
-            <strong>The approved chart needs attention.</strong>
+            <strong>The current chart needs attention.</strong>
             <ul>
               {ev.attention!.map((a, i) => (
                 <li key={i}>
@@ -646,39 +687,9 @@ export default function App({role="organizer"}:{role?:Role}) {
             </div>
             {blocked || remote || handoff?.paused ? (
               <p className="empty-state" role="status" lang={lang}>{T.paused}</p>
-            ) : !handoff ? <p role="status" className="empty-state"><span className="spinner" aria-hidden="true" /> {T.loading}</p> : handoff.instructions.length === 0 ? (
-              <p className="empty-state" lang={lang}>{T.empty}</p>
-            ) : (
-              <>
-                <div className="run-progress" aria-live="polite">
-                  <div className="run-bar"><span style={{ width: `${(100 * handoff.instructions.filter((i) => done[i.order]).length) / handoff.instructions.length}%` }} /></div>
-                  <span lang={lang}>
-                    {T.progress(handoff.instructions.filter((i) => done[i.order]).length, handoff.instructions.length)}
-                    {" · "}{handoff.instructions.every((i) => done[i.order]) ? T.allDone : T.order}
-                  </span>
-                </div>
-                <ol className="run-sheet">
-                  {handoff.instructions.map((i) => (
-                    <li key={i.order} className={done[i.order] ? "done" : ""}>
-                      <span className="run-num" aria-hidden="true">{done[i.order] ? "✓" : i.order}</span>
-                      <div className="run-body">
-                        <div className="route big">
-                          <span className="pill" lang={lang}>{i.from ?? T.entry}</span>
-                          <span className="route-arrow" aria-hidden="true">⟶</span>
-                          <span className="pill to">{i.to}</span>
-                          <span className="run-count" lang={lang}>{T.guests(i.labels.length)}</span>
-                        </div>
-                        <p>{i.labels.join(", ")}</p>
-                        {i.coordinated && <small className="warn-text" lang={lang}>{T.coordinate}</small>}
-                      </div>
-                      <label className="run-check no-print">
-                        <input type="checkbox" aria-label={T.stepDone(i.order,i.from,i.to)} checked={!!done[i.order]} onChange={() => toggleDone(i.order)} />
-                        <span lang={lang}>{T.done}</span>
-                      </label>
-                    </li>
-                  ))}
-                </ol>
-              </>
+            ) : !handoff ? <p role="status" className="empty-state"><span className="spinner" aria-hidden="true" /> {T.loading}</p> : (
+              <UsherRun key={handoff.approvedRevision} sheet={handoff} lang={lang}
+                writable={canEdit || usherOnly} accept={acceptHandoff} />
             )}
           </section>
         </main>
@@ -688,7 +699,7 @@ export default function App({role="organizer"}:{role?:Role}) {
             <section className="card hall">
               <div className="hall-head">
                 <div>
-                  <span className="kicker">{proposal?.assignments && !original ? "Proposal preview" : "Approved chart"}</span>
+                  <span className="kicker">{proposal?.assignments && !original ? "Proposal preview" : ev.revision===ev.approvedRevision ? "Approved chart" : "Current chart"}</span>
                   <h2 className="display">The reception hall</h2>
                 </div>
                 <div className="hall-actions">
@@ -716,6 +727,7 @@ export default function App({role="organizer"}:{role?:Role}) {
                     : "Everyone confirmed has a table."}
               </p>
 
+              {proposal?.assignments && !!proposal.moves?.length && <MovementReplay key={proposal.proposalId ?? "preview"} ev={ev} proposal={proposal} />}
               <details className="map-wrap" open={mapOpen} onToggle={(e) => setMapOpen((e.target as HTMLDetailsElement).open)}>
                 <summary>{mapOpen ? "Hide floor plan" : "Show floor plan"}</summary>
                 <div className="map-toolbar">
@@ -785,7 +797,7 @@ export default function App({role="organizer"}:{role?:Role}) {
                   </div>
                   <button type="button" className="icon-btn" onClick={() => setSelectedTable(null)} aria-label="Close table">✕</button>
                 </div>
-                <p className="muted small">{roster.length} of {tableInfo.capacity} places used in the approved chart.</p>
+                <p className="muted small">{roster.length} of {tableInfo.capacity} places used in the current chart.</p>
                 <ul className="members">
                   {roster.map((g) => {
                     const leaving = proposal?.assignments && proposal.assignments[g.id] !== g.table;
@@ -826,18 +838,21 @@ export default function App({role="organizer"}:{role?:Role}) {
                 previous={comparison}
                 approving={busy === "approving"}
                 before={ev.counts}
+                currentApproved={ev.approvedRevision===ev.revision}
+                protectable={protectable}
+                onProtect={canEdit && !remote ? id=>{setProtect(id);setTool("scenario");} : undefined}
                 busy={readOnly}
                 onApprove={approve}
-                onDiscard={() => { setProposal(null); say({ tone: "ok", text: "Proposal discarded. The approved chart is unchanged." }); }}
+                onDiscard={() => { setProposal(null); say({ tone: "ok", text: "Proposal discarded. The current chart is unchanged." }); }}
                 onReviewRules={() => { const el = document.getElementById("rules"); el?.scrollIntoView({ behavior: "smooth" }); el?.focus(); }}
                 onRetry={findPlan}
                 onRemedy={onRemedy}
               />
-            ) : ev.lastApprovalId && ev.counts.waiting === 0 && !(ev.attention?.length) ? (
+            ) : ev.approvedRevision===ev.revision && ev.counts.waiting === 0 && !(ev.attention?.length) ? (
               <section className="card saved-card">
                 <span className="saved-seal" aria-hidden="true">✓</span>
                 <span className="kicker">Approved chart · revision {ev.revision}</span>
-                <h2 className="display">Everyone has a place</h2>
+                <h2 className="display">{ev.counts.pending ? "Confirmed guests have seats" : "Everyone has a place"}</h2>
                 <p className="muted">
                   {ev.counts.assigned} of {ev.counts.confirmed} confirmed guests are seated and {ev.counts.locked} promises are kept.
                   The usher sheet shows only these approved moves.

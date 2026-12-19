@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { importNameWarning } from "./arrivals";
 import { api, API_URL, ApiError, EVENT_ID, browserMode } from "./api";
 import type { ImportCheck as Result } from "./types";
 import demoTables from "../../examples/csv/tables.csv?raw";
@@ -11,7 +12,7 @@ const sheets = [
 ];
 const recentKey = `shaadios-recent:${browserMode ? "browser" : API_URL}`;
 type Shortcut = { eventId: string; name: string };
-type Check = { result: Result; tablesCsv: string; guestsCsv: string };
+type Check = { result: Result; tablesCsv: string; guestsCsv: string; nameWarning: string };
 
 function planLink(eventId: string) {
   const url = new URL(location.pathname, location.origin);
@@ -123,7 +124,7 @@ export function ImportCheck({ initialOpen = false }: { initialOpen?: boolean }) 
       if (tables.size + guests.size > 300_000) throw new Error("Keep the two CSV sheets under 300 KB in total.");
       const [tablesCsv, guestsCsv] = await Promise.all([tables.text(), guests.text()]);
       const result = await api.checkImport(tablesCsv, guestsCsv);
-      setChecked({ result, tablesCsv, guestsCsv });
+      setChecked({ result, tablesCsv, guestsCsv, nameWarning: result.ok ? importNameWarning(guestsCsv) : "" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read these files.");
     } finally { setBusy(null); }
@@ -208,6 +209,7 @@ export function ImportCheck({ initialOpen = false }: { initialOpen?: boolean }) 
               {summary.separations} separation rule{summary.separations === 1 ? "" : "s"}.
             </div>
           )}
+          {result?.ok && checked?.nameWarning && <p className="banner warn">{checked.nameWarning}</p>}
           {result && !result.ok && (
             <>
               <p className="import-bad"><strong>{result.problemCount} problem{result.problemCount === 1 ? "" : "s"} to fix.</strong> Nothing was imported.</p>

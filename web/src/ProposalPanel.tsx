@@ -6,6 +6,9 @@ interface Props {
   proposal: Proposal;
   previous: Pick<Proposal, "baseRevision" | "counts" | "unmetPreferences"> | null;
   before: Counts;
+  currentApproved?: boolean;
+  protectable?: Set<string>;
+  onProtect?: (groupId:string)=>void;
   busy: boolean;
   approving: boolean;
   onApprove: () => void;
@@ -17,16 +20,17 @@ interface Props {
 
 const ICON = { ok: "✓", warn: "!", bad: "✕" } as const;
 
-export function ProposalPanel({ proposal: p, previous, before, busy, approving, onApprove, onDiscard, onReviewRules, onRetry, onRemedy }: Props) {
+export function ProposalPanel({ proposal: p, previous, before, currentApproved, protectable, onProtect, busy, approving, onApprove, onDiscard, onReviewRules, onRetry, onRemedy }: Props) {
   const tone = statusTone(p.status);
-  const canApprove = !!p.proposalId && (p.status === "OPTIMAL" || p.status === "FEASIBLE");
+  const unchanged=currentApproved && p.moveCount===0 && p.counts?.firstAssignments===0;
+  const canApprove = !unchanged && !!p.proposalId && (p.status === "OPTIMAL" || p.status === "FEASIBLE");
   const c = p.counts;
   const keepPct = c ? Math.round((c.unchanged / Math.max(1, c.previouslyAssigned)) * 1000) / 10 : 0;
 
   return (
     <section className={`card decision tone-${tone}`} aria-labelledby="proposal-title">
       <div className="decision-head">
-        <span className="kicker">Proposal · from revision {p.baseRevision} · not approved yet</span>
+        <span className="kicker">{unchanged ? "Already approved" : "Proposal"} · from revision {p.baseRevision}{!unchanged && " · not approved yet"}</span>
         <div className={`status-line ${tone}`}>
           <span className="status-icon" aria-hidden="true">{ICON[tone]}</span>
           <span>{p.message}</span>
@@ -46,7 +50,7 @@ export function ProposalPanel({ proposal: p, previous, before, busy, approving, 
           </h2>
         ) : (
           <h2 id="proposal-title" className="headline plain">
-            {p.status === "INFEASIBLE" ? "The approved chart stays as it is" : "No plan to approve"}
+            {p.status === "INFEASIBLE" ? "The current chart stays as it is" : "No plan to approve"}
           </h2>
         )}
       </div>
@@ -99,6 +103,8 @@ export function ProposalPanel({ proposal: p, previous, before, busy, approving, 
                   </div>
                   <p>{moveSentence(m)}</p>
                   <small>{m.reason}</small>
+                  {m.from && onProtect && protectable?.has(m.groupId) && <button type="button" disabled={busy} className="linkish test-lock"
+                    onClick={()=>onProtect(m.groupId)}>What if they stay at {m.from}?</button>}
                   {m.coordinated && <small className="warn-text">Coordinate this change in person before directing the party.</small>}
                 </div>
               </li>
@@ -112,7 +118,7 @@ export function ProposalPanel({ proposal: p, previous, before, busy, approving, 
           <p className="muted">
             {before.waiting > 0
               ? `${before.waiting} guest${before.waiting === 1 ? " is" : "s are"} still waiting. Nothing has been changed.`
-              : "Nothing has been changed; everyone keeps their approved seat for now."}
+              : "Everyone keeps their current seat for now."}
           </p>
           <h3 className="section-title">Why no plan works</h3>
           <ul className="reasons">
@@ -128,7 +134,7 @@ export function ProposalPanel({ proposal: p, previous, before, busy, approving, 
               </div>
               <p className="muted">{r.outcome}</p>
               <button type="button" className="btn btn-secondary" onClick={() => onRemedy(r)} disabled={busy}>
-                {r.kind === "splitGroup" ? "They agreed — split into pairs…" : "They agreed — release the promise…"}
+                {r.kind === "splitGroup" ? (r.parts?.every(part=>part.length===2) ? "They agreed — split into pairs…" : "They agreed — review split…") : "They agreed — release the promise…"}
               </button>
             </div>
           ))}
@@ -140,6 +146,7 @@ export function ProposalPanel({ proposal: p, previous, before, busy, approving, 
         <p>The calculation failed its own checks. Reference <code>{p.diagnosticRef}</code> was recorded for the team.</p>
       )}
 
+      {unchanged && <p className="muted">These seats already match the approved plan. The existing usher instructions and progress are unchanged.</p>}
       <div className="decision-actions">
         {canApprove && (
           <button type="button" className="btn btn-primary btn-lg" onClick={onApprove} disabled={busy}>
@@ -175,7 +182,7 @@ function EvidencePanel({ e, moved, proven }: { e: Evidence; moved: number; prove
         <ol className="ev-funnel" aria-label="How the search was narrowed">
           <li><strong>{e.groups}</strong><span>parties at {e.tables} tables</span></li>
           <li><strong>{e.lockedGroups}</strong><span>keep a promised table, fixed in place</span></li>
-          <li><strong>{e.ruledOut}</strong><span>table options ruled out by warmth, access or space</span></li>
+          <li><strong>{e.ruledOut}</strong><span>table options ruled out by seating rules or movement limits</span></li>
           <li className="hot"><strong>{e.decisions}</strong><span>real choices left for {e.movableGroups} parties ({e.movableGuests} people)</span></li>
         </ol>
         {proven && e.lowerBound !== null && (

@@ -102,6 +102,7 @@ export function AddGuestForm({ groupId, names, busy, onCommand, onDone }: {
   const [party, setParty] = useState("");
   const [warm, setWarm] = useState(false);
   const [wheel, setWheel] = useState(false);
+  const [pref, setPref] = useState(false);
   const ok = label.trim() && (groupId || party.trim());
   return (
     <form className="add-guest" aria-busy={busy} onSubmit={async (e) => {
@@ -109,7 +110,7 @@ export function AddGuestForm({ groupId, names, busy, onCommand, onDone }: {
       if (!ok || busy) return;
       const saved = await onCommand({
         type: "addGuest", label: label.trim(), ...(groupId ? { groupId } : { newGroupName: party.trim() }),
-        needsWarmth: warm, needsWheelchair: wheel,
+        needsWarmth: warm, needsWheelchair: wheel, prefersWarmth: !warm && pref,
       });
       if (saved) onDone();
     }}>
@@ -117,6 +118,7 @@ export function AddGuestForm({ groupId, names, busy, onCommand, onDone }: {
       <label className="field">Name<input className="text-input" value={label} required maxLength={120} disabled={busy} onChange={(e) => setLabel(e.target.value)} autoFocus /></label>
       {!groupId && <label className="field">Party name<input className="text-input" value={party} required maxLength={60} disabled={busy} onChange={(e) => setParty(e.target.value)} placeholder="e.g. Fernandes family" /></label>}
       <label className="check"><input type="checkbox" disabled={busy} checked={warm} onChange={(e) => setWarm(e.target.checked)} /> Requires warmth</label>
+      <label className="check"><input type="checkbox" disabled={busy || warm} checked={!warm && pref} onChange={e=>setPref(e.target.checked)} /> Prefers warmth if available</label>
       <label className="check"><input type="checkbox" disabled={busy} checked={wheel} onChange={(e) => setWheel(e.target.checked)} /> Requires a wheelchair place</label>
       <p className="muted small">They are confirmed and wait for a table. Find a plan to seat them.</p>
       <div className="row-actions">

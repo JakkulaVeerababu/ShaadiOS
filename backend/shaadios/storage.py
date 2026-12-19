@@ -45,7 +45,7 @@ class MemoryStore:
         raw = self._items.get((f"EVENT#{event_id}", "STATE"))
         return json.loads(raw) if raw else None
 
-    def put_state(self, state: dict, expected_revision: int | None) -> None:
+    def put_state(self, state: dict, expected_revision: int | None, *, expected_progress: int | None = None) -> None:
         key = (f"EVENT#{state['eventId']}", "STATE")
         body = _dump(state)
         with self._lock:
@@ -54,8 +54,13 @@ class MemoryStore:
                 if current is not None:
                     raise ConflictError("Event already exists.")
             else:
-                if current is None or json.loads(current)["revision"] != expected_revision:
+                stored = json.loads(current) if current else None
+                if stored is None or stored["revision"] != expected_revision:
                     raise ConflictError("Revision changed.")
+                if expected_progress is None:
+                    expected_progress = state.get("progressVersion", 0)
+                if stored.get("progressVersion", 0) != expected_progress:
+                    raise ConflictError("Usher progress changed.")
             self._items[key] = body
 
     def delete_event(self, event_id: str) -> None:
@@ -111,8 +116,8 @@ class FileStore(MemoryStore):
         tmp.write_text(json.dumps({"|".join(k): v for k, v in self._items.items()}), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def put_state(self, state: dict, expected_revision: int | None) -> None:
-        super().put_state(state, expected_revision)
+    def put_state(self, state: dict, expected_revision: int | None, *, expected_progress: int | None = None) -> None:
+        super().put_state(state, expected_revision, expected_progress=expected_progress)
         with self._lock:
             self._flush()
 
@@ -180,15 +185,24 @@ class DynamoStore:
     def get_state(self, event_id: str) -> dict | None:
         return self._get(f"EVENT#{event_id}", "STATE")
 
-    def put_state(self, state: dict, expected_revision: int | None) -> None:
+    def put_state(self, state: dict, expected_revision: int | None, *, expected_progress: int | None = None) -> None:
         from botocore.exceptions import ClientError
 
         item = {"pk": {"S": f"EVENT#{state['eventId']}"}, "sk": {"S": "STATE"},
+                "progressVersion": {"N": str(state.get("progressVersion", 0))},
                 "revision": {"N": str(state["revision"])}, "body": {"S": _dump(state)}}
         if expected_revision is None:
             cond, values = "attribute_not_exists(pk)", None
         else:
-            cond, values = "revision = :expected", {":expected": {"N": str(expected_revision)}}
+            # A concurrent tick must survive a planner write based on the same chart.
+            # Legacy rows have no progressVersion until their first successful write.
+            if expected_progress is None:
+                expected_progress = state.get("progressVersion", 0)
+            progress = "progressVersion = :progress"
+            if expected_progress == 0:
+                progress = f"({progress} OR attribute_not_exists(progressVersion))"
+            cond = "revision = :expected AND " + progress
+            values = {":expected": {"N": str(expected_revision)}, ":progress": {"N": str(expected_progress)}}
         kwargs = {"TableName": self.table, "Item": item, "ConditionExpression": cond}
         if values:
             kwargs["ExpressionAttributeValues"] = values

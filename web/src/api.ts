@@ -1,7 +1,7 @@
 import type {DispatchRequest,DispatchResult} from "./dispatchTypes";
 import {authenticatedHeaders,secureMode} from "./session";
 export const browserMode = import.meta.env.VITE_BROWSER_DEMO === "1" && !secureMode;
-import type { Command, EventView, Handoff, ImportCheck, Proposal } from "./types";
+import type { Command, EventView, Handoff, HandoffUpdate, ImportCheck, Proposal } from "./types";
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://127.0.0.1:3000";
 // ?event=ID opens another wedding held by the same local service.
@@ -30,6 +30,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   try {
     res = await fetch(`${API_URL}/events/${EVENT_ID}${path}`, {
       method,
+      keepalive: method === "POST" && path === "/handoff",
       headers: { ...auth, ...(body ? { "Content-Type": "application/json" } : {}) },
       redirect: secureMode ? "error" : "follow",
       body: body ? JSON.stringify(body) : undefined,
@@ -55,6 +56,7 @@ export const api = {
   approve: (baseRevision: number, proposalId: string) =>
     request<EventView>("POST", "/approvals", { baseRevision, proposalId }),
   handoff: () => request<Handoff>("GET", "/handoff"),
+  updateHandoff: (body: HandoffUpdate) => request<Handoff>("POST", "/handoff", body),
   checkImport: (tablesCsv: string, guestsCsv: string) =>
     request<ImportCheck>("POST", "/imports/check", { tablesCsv, guestsCsv }),
   createEvent: (tablesCsv: string, guestsCsv: string, name: string, confirmUnseated: boolean) =>

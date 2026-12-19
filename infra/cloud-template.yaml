@@ -189,6 +189,7 @@ Resources:
         Approvals: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/approvals", Method: POST } }
         ImportCheck: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/imports/check", Method: POST } }
         Handoff: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/handoff", Method: GET } }
+        UpdateHandoff: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/handoff", Method: POST } }
         EventRole: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/access", Method: GET } }
         VendorMessage: { Type: Api, Properties: { RestApiId: !Ref ShaadiHttp, Path: "/events/{eventId}/messages", Method: POST } }
     Metadata:

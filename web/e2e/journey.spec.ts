@@ -16,7 +16,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   // 1. Floor plan with 392 seated; Dadi's place is locked.
   await a.goto("/#plan");
   await expect(stat(a, "Seated")).toHaveText("392");
-  await expect(stat(a, "Approved revision")).toHaveText("1");
+  await expect(stat(a, "Current revision")).toHaveText("1");
   await snap(a, "01-overview");
   await a.getByPlaceholder(/Search a guest/).fill("Dadi");
   await a.getByRole("button", { name: /Dadi \(Kamala Mehra\)/ }).click();
@@ -48,7 +48,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.locator(".tbl.changed")).toHaveCount(3);
   const [download] = await Promise.all([
     a.waitForEvent("download"),
-    a.getByRole("button", {name: "Export chart"}).click(),
+    a.getByRole("button", {name: "Partial chart · 392/400"}).click(),
   ]);
   const { readFile } = await import("node:fs/promises");
   const csv = await readFile(await download.path(), "utf8");
@@ -57,11 +57,11 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
 
   // 4. A second organiser locks the friends (revision 3).
   await b.goto("/#plan");
-  await expect(stat(b, "Approved revision")).toHaveText("2");
+  await expect(stat(b, "Current revision")).toHaveText("2");
   await b.getByPlaceholder(/Search a guest/).fill("FRIENDS");
   await b.getByRole("button", { name: /Nikhil/ }).click();
   await b.getByRole("button", { name: "Lock at T02" }).click();
-  await expect(stat(b, "Approved revision")).toHaveText("3");
+  await expect(stat(b, "Current revision")).toHaveText("3");
 
   // 5. The old proposal is rejected; nothing is saved.
   await a.getByRole("button", { name: "Approve plan" }).click();
@@ -79,7 +79,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await expect(a.locator("#solve")).toBeDisabled();
   await expect(a.getByRole("button", { name: "Loading chart…" })).toBeDisabled();
   resume();
-  await expect(stat(a, "Approved revision")).toHaveText("3");
+  await expect(stat(a, "Current revision")).toHaveText("3");
 
   // 6. No plan keeps the cousins together; a tested remedy is offered.
   await a.getByRole("button", { name: "Find a plan" }).click();
@@ -95,7 +95,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   await a.getByLabel("The family has agreed to this split.").check();
   await snap(a, "06-consent");
   await save.click();
-  await expect(stat(a, "Approved revision")).toHaveText("4");
+  await expect(stat(a, "Current revision")).toHaveText("4");
 
   // 8. Four moves; approve.
   await a.getByRole("button", { name: "Find a plan" }).click();
@@ -111,7 +111,7 @@ test("late RSVP to approved plan, with a stale save from a second organiser", as
   }
   await expect(stat(a, "Seated")).toHaveText("400");
   await expect(stat(a, "Waiting")).toHaveText("0");
-  await expect(stat(a, "Approved revision")).toHaveText("5");
+  await expect(stat(a, "Current revision")).toHaveText("5");
 
   // 9. Reload keeps the saved chart; the usher sees approved destinations only.
   await a.reload();

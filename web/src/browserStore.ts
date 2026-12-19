@@ -1,12 +1,12 @@
 import { ApiError, EVENT_ID } from "./api";
 import { parseSheets } from "./browserImport";
 import { applyEdit, logEdit, recount } from "./browserDomain";
-import { verify, buildMoves } from "./browserChecks";
-import type { EventView, Command, Move, Proposal, Handoff } from "./types";
+import { verify } from "./browserChecks";
+import { instructionView, reconcileDirections, updateProgress, type StoredWedding as Stored } from "./browserHandoff";
+import type { EventView, Command, Proposal, HandoffUpdate } from "./types";
 import tables from "../../examples/csv/tables.csv?raw";
 import guests from "../../examples/csv/guests.csv?raw";
 
-type Stored = { ev:EventView; moves:Move[] };
 type Payload = { baseRevision:number; proposalId:string; command:Command;
   tablesCsv:string; guestsCsv:string; name:string; confirmUnseated:boolean };
 const key = (id:string) => "shaadios:browser:v1:" + id;
@@ -14,7 +14,18 @@ const key = (id:string) => "shaadios:browser:v1:" + id;
 let draft:Proposal | null=null;
 function load(id:string):Stored {
   const raw=localStorage.getItem(key(id));
-  if(raw)return JSON.parse(raw);
+  if(raw){
+    const record:Stored=JSON.parse(raw);
+    // Upgrade the original device-only checklist once, on the next successful save.
+    if(record.progressVersion===undefined){
+      record.progressVersion=0;
+      try{
+        const old=JSON.parse(localStorage.getItem("shaadios-usher-"+id+"-"+record.ev.approvedRevision) ?? "{}");
+        for(const step of record.moves)if(old?.[step.order]===true)step.status="done";
+      }catch{ /* Invalid legacy progress cannot mark anyone as moved. */ }
+    }
+    return record;
+  }
   if(id!=="winter-wedding-demo")throw new ApiError(404,"missing","This wedding is saved only on the browser where it was created.");
   const sample=parseSheets(tables, guests,"Winter reception, fictional demo wedding",id,false);
   if(!sample.event)throw new Error("Unable to load the demo sheets.");
@@ -24,7 +35,7 @@ function init(ev:EventView):Stored {
   recount(ev);
   ev.history=[{revision:1,kind:"seed",at:new Date().toISOString(),
     text:"Wedding loaded: "+ev.counts.confirmed+" confirmed guests at "+ev.tables.length+" tables."}];
-  return {ev,moves:[]};
+  return {ev,moves:[],progressVersion:0};
 }
 function save(data:Stored){
   try{localStorage.setItem(key(data.ev.eventId),JSON.stringify(data));}
@@ -45,15 +56,6 @@ function plan(ev:EventView):Promise<Proposal>{
     worker.postMessage(ev);
   });
 }
-function handoff({ev,moves}:Stored):Handoff{
-  const paused=!!ev.attention?.length;
-  const byId=new Map(ev.guests.map(g=>[g.id,g]));
-  const instructions=paused?[]:moves.map(({order,from,to,coordinated,guestIds})=>({
-    order,from,to,coordinated,
-    labels:guestIds.map(id=>byId.get(id)).filter(g=>g?.confirmed && g.table===to).map(g=>g!.label),
-  })).filter(step=>step.labels.length);
-  return {eventId:ev.eventId,approvedRevision:ev.approvedRevision,paused,instructions};
-}
 export async function browserRequest(method:string,path:string,body:unknown) {
   const input=body as Payload;
   if (path==="/imports/check" || path==="/imports/create"){
@@ -65,12 +67,18 @@ export async function browserRequest(method:string,path:string,body:unknown) {
   }
   if(method==="GET"){
     const record=load(EVENT_ID);
-    return path==="/handoff"?handoff(record):record.ev;
+    return path==="/handoff"?instructionView(record):record.ev;
   }
   const action=async()=>{
     const record=load(EVENT_ID), ev=record.ev;
     if(path==="/approvals" && input.proposalId && ev.lastApprovalId===input.proposalId)return {...ev,alreadyApplied:true};
     if(input.baseRevision!==ev.revision)throw new ApiError(409,"staleRevision","A newer chart is available.",{currentRevision:ev.revision});
+    if(path==="/handoff" && method==="POST"){
+      const next=updateProgress(record,body as HandoffUpdate);
+      if(!next)throw new ApiError(409,"progressChanged","The instructions changed. Refresh before continuing.");
+      save(next);
+      return instructionView(next);
+    }
     if(method==="PATCH")return save({...record,ev:applyEdit(ev,input.command)});
     if(path==="/proposals"){
       draft=await plan(ev);
@@ -81,12 +89,15 @@ export async function browserRequest(method:string,path:string,body:unknown) {
           draft.baseRevision!==ev.revision || draft.eventId!==ev.eventId ||
           !verify(ev,draft.assignments).every(check=>check.ok))
         throw new ApiError(422,"invalidProposal","Find a fresh plan before approving.");
-      const moves=buildMoves(ev,draft.assignments);
+      const target=draft.assignments;
+      if(ev.approvedRevision===ev.revision && ev.guests.every(g=>!g.confirmed || g.table===target[g.id]))
+        return {...ev,alreadyApplied:true};
+      const directions=reconcileDirections(record,target);
       for(const guest of ev.guests) guest.table=guest.confirmed ? draft.assignments[guest.id] : null;
       ev.lastApprovalId=draft.proposalId;
       ev.approvedRevision=ev.revision+1;
       logEdit(ev,"approve","Approved a plan with "+draft.moveCount+" moves and "+draft.counts?.firstAssignments+" first assignments.");
-      return save({ev,moves});
+      return save({...record,ev,...directions});
     }
     throw new ApiError(403,"demoOnly","The browser demo cannot send provider messages.");
   };

@@ -168,7 +168,7 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
                 Split group…
               </button>
             )}
-            {allConfirmed && adding !== "party" && (
+            {allConfirmed && !locked && adding !== "party" && (
               <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => setAdding("party")}>
                 + Add someone
               </button>
@@ -179,7 +179,8 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
               </button>
             )}
           </div>
-          {adding === "party" && (
+          {locked && allConfirmed && <p className="small muted">This party is promised a table. To add a walk-in, first agree on a change with the party and unlock it, or add the guest as a separate party.</p>}
+          {adding === "party" && !locked && (
             <AddGuestForm groupId={selectedGroup} names={names} busy={busy} onCommand={onCommand} onDone={() => setAdding(null)} />
           )}
         </div>
@@ -207,11 +208,11 @@ export function SplitDialog({ groupId, parts, labels, onCancel, onConfirm, names
     <div className="modal-backdrop" role="presentation" onClick={(e) => e.target === e.currentTarget && onCancel()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="split-title" ref={ref}>
         <span className="kicker">Needs the family’s permission</span>
-        <h2 id="split-title">Seat {groupName(groupId, names)} in pairs?</h2>
+        <h2 id="split-title">Seat {groupName(groupId, names)} in {parts.every(p=>p.length===2) ? "pairs" : "smaller groups"}?</h2>
         <p className="muted">Only split a group after its members have agreed to sit at different tables. Nothing moves until you approve a plan.</p>
         <ol className="pairs">
           {parts.map((p, i) => (
-            <li key={i}><span className="pair-n">Pair {i + 1}</span>{p.map((id) => labels[id] ?? id).join(" & ")}</li>
+            <li key={i}><span className="pair-n">{p.length===2?"Pair":"Group"} {i + 1}</span>{p.map((id) => labels[id] ?? id).join(" & ")}</li>
           ))}
         </ol>
         <label className="consent">

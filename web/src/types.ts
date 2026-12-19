@@ -108,11 +108,24 @@ export interface Proposal {
   diagnosticRef?: string;
 }
 
+export type StepStatus = "pending" | "acknowledged" | "done";
+export interface HandoffUpdate {
+  baseRevision: number;
+  progressVersion: number;
+  order: number;
+  status: StepStatus;
+}
 export interface Handoff {
+  revision?: number;
+  progressVersion?: number;
+  revised?: boolean;
   paused?: boolean;
   eventId: string;
   approvedRevision: number | null;
-  instructions: { order: number; labels: string[]; from: string | null; to: string; coordinated: boolean }[];
+  instructions: {
+    order: number; labels: string[]; from: string | null; to: string; coordinated: boolean;
+    status?: StepStatus; settled?: boolean;
+  }[];
 }
 
 export type Command =

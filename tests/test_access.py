@@ -94,6 +94,22 @@ def test_read_roles_cannot_write_or_send(cloud, name):
     assert service.get_event(EV)["revision"] == 1
 
 
+def test_only_usher_and_organizer_can_update_approved_steps(cloud):
+    role(cloud, "viewer")
+    assert request("POST", "/handoff", body="{}")[0] == 403
+    role(cloud, "organizer")
+    request("PATCH", body=json.dumps({"baseRevision": 1, "command": {"type": "confirmGroup", "groupId": "LATE"}}))
+    p = request("POST", "/proposals", body=json.dumps({"baseRevision": 2}))[1]
+    request("POST", "/approvals", body=json.dumps({"baseRevision": 2, "proposalId": p["proposalId"]}))
+    role(cloud, "usher")
+    code, sheet = request("POST", "/handoff", body=json.dumps({
+        "baseRevision": 3, "progressVersion": 0, "order": 1, "status": "done"}))
+    assert code == 200 and sheet["instructions"][0]["status"] == "done"
+    assert "guests" not in sheet and "assignments" not in sheet
+    assert request("POST", "/handoff", body=json.dumps({
+        "baseRevision": 3, "progressVersion": 1, "order": 2, "status": "done", "to": "T03"}))[0] == 422
+
+
 def test_organizer_can_edit_but_cannot_grant_or_create_another_wedding(cloud):
     role(cloud, "organizer")
     data = json.dumps({"baseRevision": 1, "command": {"type": "confirmGroup", "groupId": "LATE"}})

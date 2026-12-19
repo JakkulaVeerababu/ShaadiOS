@@ -28,6 +28,14 @@ interface Text {
   guests: (n: number) => string;
   coordinate: string;
   done: string;
+  pending: string;
+  acknowledge: string;
+  acknowledged: string;
+  release: string;
+  saving: string;
+  refresh: string;
+  revised: string;
+  unchanged: string;
   stepDone: (step: number, from: string | null, to: string) => string;
 }
 
@@ -53,6 +61,14 @@ export const USHER_TEXT: Record<Lang, Text> = {
     guests: (n) => `${n} ${n === 1 ? "guest" : "guests"}`,
     coordinate: "Stop here. Arrange this move in person with the organiser before directing guests.",
     done: "Done",
+    pending: "Pending",
+    acknowledge: "Acknowledge",
+    acknowledged: "Acknowledged",
+    release: "Release",
+    saving: "Saving…",
+    refresh: "This update could not be saved. Reload the latest directions before continuing.",
+    revised: "Previous directions have changed. Discard old printouts and confirm guest locations with the organiser.",
+    unchanged: "The chart is approved. No guests need to move.",
     stepDone: (step, from, to) => `Done, step ${step}, from ${from ?? "Entry"} to ${to}`,
   },
   hi: {
@@ -76,6 +92,14 @@ export const USHER_TEXT: Record<Lang, Text> = {
     guests: (n) => `${n} मेहमान`,
     coordinate: "यहाँ रुकें। मेहमानों को ले जाने से पहले आयोजक से मिलकर तय करें कि जगह कैसे बदलनी है।",
     done: "हो गया",
+    pending: "बाकी है",
+    acknowledge: "ज़िम्मेदारी लें",
+    acknowledged: "ज़िम्मेदारी ली गई",
+    release: "ज़िम्मेदारी छोड़ें",
+    saving: "सहेज रहे हैं…",
+    refresh: "बदलाव सहेजा नहीं गया। आगे बढ़ने से पहले नए निर्देश फिर से लोड करें।",
+    revised: "पुराने निर्देश बदल गए हैं। पुरानी सूची हटाएँ और आयोजक से पूछें कि मेहमान अभी कहाँ हैं।",
+    unchanged: "बैठने की योजना मंज़ूर है। किसी को जगह बदलने की ज़रूरत नहीं है।",
     stepDone: (step, from, to) => `हो गया, चरण ${step}, ${from ?? "प्रवेश द्वार"} से ${to} तक`,
   },
   te: {
@@ -99,6 +123,14 @@ export const USHER_TEXT: Record<Lang, Text> = {
     guests: (n) => (n === 1 ? "1 అతిథి" : `${n} అతిథులు`),
     coordinate: "ఇక్కడ ఆగండి. అతిథులను తీసుకెళ్లే ముందు నిర్వాహకులను కలిసి సీట్లు ఎలా మార్చాలో నిర్ణయించండి.",
     done: "పూర్తయింది",
+    pending: "మిగిలి ఉంది",
+    acknowledge: "బాధ్యత తీసుకోండి",
+    acknowledged: "బాధ్యత తీసుకున్నారు",
+    release: "బాధ్యత వదలండి",
+    saving: "సేవ్ చేస్తున్నాం…",
+    refresh: "మార్పు సేవ్ కాలేదు. కొనసాగించే ముందు తాజా సూచనలను మళ్లీ లోడ్ చేయండి.",
+    revised: "మునుపటి సూచనలు మారాయి. పాత జాబితాను పక్కన పెట్టి అతిథులు ఎక్కడ ఉన్నారో నిర్వాహకులతో నిర్ధారించుకోండి.",
+    unchanged: "సీట్ల ప్రణాళిక ఆమోదించారు. ఎవరూ సీటు మారాల్సిన అవసరం లేదు.",
     stepDone: (step, from, to) => `పూర్తయింది, దశ ${step}, ${from ?? "ప్రవేశ ద్వారం"} నుంచి ${to} వరకు`,
   },
 };

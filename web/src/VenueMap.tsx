@@ -25,7 +25,9 @@ interface Props {
   alerts?: Set<string>;
 }
 
-function centre(t: Table) {
+export const entrance = { cx: 30, cy: PAD_Y + CELL / 2 };
+
+export function centre(t: Table) {
   return { cx: PAD_X + t.x * CELL + CELL / 2, cy: PAD_Y + t.y * CELL + CELL / 2 };
 }
 
@@ -60,7 +62,6 @@ export function VenueMap(p: Props) {
   const stageW = Math.min(3 * CELL, floor.w - 40);
   const stage = { x: floor.x + (floor.w - stageW) / 2, y: floorBottom + 22, w: stageW, h: 40 };
   const byId = new Map(tables.map((t) => [t.id, t]));
-  const entrance = { cx: 30, cy: PAD_Y + CELL / 2 };
 
   const key = (id: string) => (e: KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {

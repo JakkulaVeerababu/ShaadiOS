@@ -1,0 +1,12 @@
+.usher-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:end; }
+.usher-actions .run-check:has(:disabled) { color:var(--muted); cursor:default; }
+.usher-state { margin-top:8px; font-size:.8rem; font-weight:650; color:var(--muted); }
+.run-sheet .done .usher-state { color:var(--sage); }
+.run-sheet li.claimed { background:var(--gold-wash); border-color:var(--gold); }
+.run-sheet li.claimed .usher-state { color:var(--gold-deep); }
+.directions-alert { margin:0 0 16px; padding:14px; border-radius:var(--r-sm); color:var(--rust); background:var(--rust-wash); }
+@media (max-width:760px) {
+  .usher-card .run-sheet li { grid-template-columns:auto minmax(0,1fr); }
+  .usher-actions { grid-column:2; justify-content:start; }
+  .usher-actions .btn { white-space:normal; overflow-wrap:anywhere; }
+}
