@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="476" viewBox="0 0 1040 476" role="img" aria-labelledby="title desc">
+<title id="title">The three tables that change</title>
+<desc id="desc">T01, T02 and T03 start with six, eight and eight guests. Two friends go to T03, four cousins go to T02 and eight arrivals join Dadi and her companion at T01. Each table then seats ten.</desc>
+<rect x="1" y="1" width="1038" height="474" rx="22" fill="#fcf8f0" stroke="#d9ceb6" stroke-width="2"/>
+<rect x="14" y="204" width="1012" height="185" rx="18" fill="#e7f1e9"/>
+<path d="M36 403h968M280 46v119m0 74v116" fill="none" stroke="#cfc8b6" stroke-width="1.2"/>
+<text x="53" y="88" font-family="Georgia, serif" font-size="39" font-weight="500" fill="#143a33" text-anchor="start">Before</text>
+<text x="55" y="126" font-family="Arial, sans-serif" font-size="24" font-weight="600" fill="#143a33" text-anchor="start">392 seated</text>
+<text x="55" y="157" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#53615a" text-anchor="start">8 waiting</text>
+<g transform="translate(433 105)">
+<circle r="52" fill="#fffef9" stroke="#b28038" stroke-width="1.8"/>
+<text x="0" y="-1" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#183f37" text-anchor="middle">T01</text>
+<text x="0" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#4e5f59" text-anchor="middle">6 / 10</text>
+<g transform="translate(0 -70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 -57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 -22)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(67 22)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(41 57)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(0 70)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(-41 57)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+<g transform="translate(-67 22)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+<g transform="translate(-67 -22)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+<g transform="translate(-41 -57)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+</g>
+<g transform="translate(660 105)">
+<circle r="52" fill="#fffef9" stroke="#bbc6b7" stroke-width="1.8"/>
+<text x="0" y="-1" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#183f37" text-anchor="middle">T02</text>
+<text x="0" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#4e5f59" text-anchor="middle">8 / 10</text>
+<g transform="translate(0 -70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 -57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 -22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(0 70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-41 57)"><path d="m0-12 12 12-12 12-12-12Z" fill="#c1761e"/></g>
+<g transform="translate(-67 22)"><path d="m0-12 12 12-12 12-12-12Z" fill="#c1761e"/></g>
+<g transform="translate(-67 -22)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+<g transform="translate(-41 -57)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+</g>
+<g transform="translate(887 105)">
+<circle r="52" fill="#fffef9" stroke="#bbc6b7" stroke-width="1.8"/>
+<text x="0" y="-1" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#183f37" text-anchor="middle">T03</text>
+<text x="0" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#4e5f59" text-anchor="middle">8 / 10</text>
+<g transform="translate(0 -70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 -57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 -22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(0 70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-41 57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-67 22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-67 -22)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+<g transform="translate(-41 -57)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+</g>
+<text x="53" y="279" font-family="Georgia, serif" font-size="39" font-weight="500" fill="#143a33" text-anchor="start">After</text>
+<text x="55" y="317" font-family="Arial, sans-serif" font-size="24" font-weight="600" fill="#143a33" text-anchor="start">400 seated</text>
+<text x="55" y="348" font-family="Arial, sans-serif" font-size="21" font-weight="400" fill="#53615a" text-anchor="start">0 waiting</text>
+<g transform="translate(433 296)">
+<circle r="52" fill="#fffef9" stroke="#b28038" stroke-width="1.8"/>
+<text x="0" y="-1" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#183f37" text-anchor="middle">T01</text>
+<text x="0" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#4e5f59" text-anchor="middle">10 / 10</text>
+<g transform="translate(0 -70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 -57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 -22)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(67 22)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(41 57)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(0 70)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(-41 57)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(-67 22)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(-67 -22)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<g transform="translate(-41 -57)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+</g>
+<g transform="translate(660 296)">
+<circle r="52" fill="#fffef9" stroke="#bbc6b7" stroke-width="1.8"/>
+<text x="0" y="-1" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#183f37" text-anchor="middle">T02</text>
+<text x="0" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#4e5f59" text-anchor="middle">10 / 10</text>
+<g transform="translate(0 -70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 -57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 -22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(0 70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-41 57)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(-67 22)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(-67 -22)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<g transform="translate(-41 -57)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+</g>
+<g transform="translate(887 296)">
+<circle r="52" fill="#fffef9" stroke="#bbc6b7" stroke-width="1.8"/>
+<text x="0" y="-1" font-family="Arial, sans-serif" font-size="25" font-weight="700" fill="#183f37" text-anchor="middle">T03</text>
+<text x="0" y="25" font-family="Arial, sans-serif" font-size="18" font-weight="500" fill="#4e5f59" text-anchor="middle">10 / 10</text>
+<g transform="translate(0 -70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 -57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 -22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(67 22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(41 57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(0 70)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-41 57)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-67 22)"><circle r="10" fill="#386058"/></g>
+<g transform="translate(-67 -22)"><path d="m0-12 12 12-12 12-12-12Z" fill="#c1761e"/></g>
+<g transform="translate(-41 -57)"><path d="m0-12 12 12-12 12-12-12Z" fill="#c1761e"/></g>
+</g>
+<g transform="translate(61 438)"><circle r="10" fill="#386058"/></g>
+<text x="82" y="445" font-family="Arial, sans-serif" font-size="21" font-weight="500" fill="#254840" text-anchor="start">Staying</text>
+<g transform="translate(243 438)"><rect x="-9" y="-9" width="18" height="18" rx="3" fill="#9c364d"/></g>
+<text x="264" y="445" font-family="Arial, sans-serif" font-size="21" font-weight="500" fill="#254840" text-anchor="start">Cousins</text>
+<g transform="translate(426 438)"><path d="m0-12 12 12-12 12-12-12Z" fill="#c1761e"/></g>
+<text x="447" y="445" font-family="Arial, sans-serif" font-size="21" font-weight="500" fill="#254840" text-anchor="start">Friends</text>
+<g transform="translate(604 438)"><circle r="10" fill="#09766a"/><circle r="4" fill="#ddfff0"/></g>
+<text x="625" y="445" font-family="Arial, sans-serif" font-size="21" font-weight="500" fill="#254840" text-anchor="start">Sharma family</text>
+<g transform="translate(858 438)"><circle r="9" fill="#fffef8" stroke="#99845e" stroke-width="2.3" stroke-dasharray="4 2.5"/></g>
+<text x="879" y="445" font-family="Arial, sans-serif" font-size="21" font-weight="500" fill="#254840" text-anchor="start">Free seat</text>
+</svg>
