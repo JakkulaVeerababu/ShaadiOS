@@ -1,0 +1,121 @@
+.arrival-destination .seat-pass-open {
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  background:#103b35; color:#fff9eb; font-size:.85rem; font-weight:580;
+  border:1px solid #103b35; min-height:40px; border-radius:10px; padding:8px 12px;
+}
+.arrival-destination .seat-pass-open:hover {background:#226255}
+@media (max-width:560px) {
+  .arrival-destination .seat-pass-open {width:100%; min-height:44px}
+}
+.seat-pass {
+  width:min(898px,96vw); max-width:none; max-height:96dvh;
+  padding:0; color:#fffdf4; background:none; border:none;
+  overflow:auto; overscroll-behavior:contain;
+}
+.seat-pass::backdrop {background:radial-gradient(ellipse at 50% 10%,#264f42,#092a25 78%)}
+.pass-toolbar, .pass-toolbar > div, .pass-toolbar button {
+  display:flex; align-items:center; gap:8px;
+}
+.pass-toolbar {margin:0 0 14px; flex-wrap:wrap}
+.pass-toolbar > div {margin-right:auto; border-radius:28px; gap:0; padding:3px; background:#fff1}
+.pass-toolbar button {
+  flex:none; font-size:.88rem; font-weight:560; padding:9px 14px;
+  min-height:42px; border-radius:24px; border:1px solid #fff4; background:transparent;
+}
+.pass-toolbar button[aria-pressed] {border-color:transparent}
+.pass-toolbar button:hover {background:#fff2}
+.pass-toolbar button[aria-pressed=true] {background:#ffedc5; color:#123f37}
+.pass-toolbar > button:last-child {padding:9px}
+.pass-card {
+  --champagne:#f0cd8a;
+  overflow-wrap:anywhere; text-align:center; display:grid;
+  grid-template-columns:minmax(0,.93fr) minmax(0,1.07fr);
+  background:#fff9eb; color:#103b35; border-radius:24px;
+  border:1px solid #dbc693; overflow:hidden;
+}
+.pass-name {
+  position:relative; padding:38px 30px; display:flex; flex-direction:column;
+  justify-content:center; align-items:center;
+  color:#fff8e9;
+  background:radial-gradient(ellipse at 50% 0%,#21564a,transparent 68%),#103b35;
+}
+.pass-name::before {
+  content:""; position:absolute; inset:12px; border:1px solid #f4d48d70;
+  border-radius:15px; pointer-events:none;
+}
+.pass-sprig {width:136px; color:var(--champagne); margin-bottom:16px}
+.pass-caption {color:var(--champagne); font-size:1.03rem; font-weight:540}
+.pass-card:lang(en) .pass-caption {text-transform:uppercase; letter-spacing:.21em; font-size:.75rem; font-weight:650}
+.pass-name h2 {
+  max-width:100%; margin:10px auto; text-wrap:balance;
+  font:440 clamp(1.7rem,3vw,2.6rem)/1.14 var(--serif); letter-spacing:-.03em;
+}
+.pass-id {font-size:.84rem; color:#e2eadd; max-width:100%}
+.pass-id bdi {font-variant-numeric:tabular-nums; font-weight:650}
+.pass-divider {display:flex; align-items:center; gap:12px; width:70%; margin:34px auto; color:var(--champagne)}
+.pass-divider::before,.pass-divider::after {content:""; flex:1; border-top:1px solid; opacity:.6}
+.pass-divider span {height:8px; width:8px; transform:rotate(45deg); border:1px solid; background:#eac47e70}
+.pass-table {
+  max-width:100%; margin-top:3px; font:450 clamp(4rem,7vw,6rem)/1.1 var(--serif);
+  letter-spacing:-.05em; font-variant-numeric:lining-nums;
+}
+.pass-table.long {font-size:clamp(1.7rem,3vw,2.8rem); letter-spacing:0}
+.pass-locator {padding:28px clamp(22px,2.8vw,38px); align-self:center}
+.pass-wedding {font:540 1.22rem/1.28 var(--serif); text-wrap:balance; margin-bottom:20px}
+.pass-map {position:relative; padding:24px 4px 18px; border:1px solid #ddd0b2; border-radius:18px; background:#faf2e0}
+.pass-map svg {display:block; width:100%; height:auto}
+.pass-entry,.pass-stage {position:absolute; display:flex; font-size:.88rem; font-weight:620; line-height:1.6; align-items:center; gap:5px}
+.pass-entry {top:3px; left:12px}
+.pass-entry svg {width:16px}
+.pass-stage {left:50%; transform:translateX(-50%); bottom:-10px; color:#704314; background:#f6dfa9; padding:3px 20px; border-radius:40px; border:1px solid #c99e60}
+.pass-card:lang(en) :is(.pass-entry,.pass-stage) {text-transform:uppercase; font-size:.69rem; letter-spacing:.12em}
+.pass-coordinates {display:grid; grid-template-columns:1fr 1fr; margin:30px 0 16px}
+.pass-coordinates div+div {border-left:1px solid #d4c5a5}
+.pass-coordinates dt {font-size:.86rem; font-weight:540}
+.pass-coordinates dd {margin:0; font:510 2rem/1.2 var(--serif); font-variant-numeric:lining-nums}
+.pass-note {font-size:.86rem; text-wrap:balance}
+.pass-locator small {display:block; margin-top:8px; font-size:.74rem; color:#6c5a42}
+@media screen and (max-width:690px) {
+  .seat-pass {width:min(96vw,450px)}
+  .pass-toolbar {gap:4px; margin-bottom:8px}
+  .pass-toolbar button {padding:7px 10px; font-size:.8rem}
+  .pass-toolbar button span {display:none}
+  .pass-card {grid-template-columns:minmax(0,1fr); border-radius:18px}
+  .pass-name {padding:20px}
+  .pass-name::before {inset:7px}
+  .pass-sprig {width:90px; margin-bottom:5px}
+  .pass-caption {font-size:.92rem}
+  .pass-card:lang(en) .pass-caption {font-size:.66rem}
+  .pass-name h2 {font-size:1.55rem; margin:5px auto}
+  .pass-id {font-size:.76rem}
+  .pass-divider {margin:11px auto; width:48%}
+  .pass-table {font-size:3.3rem}
+  .pass-locator {padding:14px 18px}
+  .pass-wedding {font-size:1.02rem; margin-bottom:10px}
+  .pass-map {max-width:310px; margin:auto}
+  .pass-coordinates {margin:22px 0 8px}
+  .pass-coordinates dd {font-size:1.6rem}
+  .pass-locator small {margin-top:4px}
+}
+@media screen and (max-width:690px) and (max-height:770px) {
+  .pass-sprig {width:68px; margin-bottom:0}
+  .pass-name {padding-block:14px}
+  .pass-divider {margin:8px auto}
+  .pass-locator {padding-block:10px}
+  .pass-wedding {font-size:.93rem}
+  .pass-map {max-width:250px}
+  .pass-coordinates {margin-bottom:4px}
+}
+@media print {
+  .seat-pass::backdrop {display:none !important}
+  .arrival-invites.pass-sheet {display:block; width:100%; max-width:180mm; margin:0 auto}
+  .pass-card {break-inside:avoid; border-radius:9px; border:1px solid #705b37}
+  .pass-name,.pass-locator {padding:6mm}
+  .pass-name {background:none; color:#103b35; border-right:1px solid #c49c64; --champagne:#6b4416}
+  .pass-name h2 {font-size:20pt}
+  .pass-id {color:#43392e}
+  .pass-table {font-size:34pt}
+  .pass-table.long {font-size:17pt}
+  .pass-wedding {font-size:13pt}
+  .pass-map {print-color-adjust:exact; -webkit-print-color-adjust:exact}
+}

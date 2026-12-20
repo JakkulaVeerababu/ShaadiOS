@@ -1,4 +1,5 @@
-import { ApiError, EVENT_ID } from "./api";
+import { ApiError, EVENT_ID, type ManualMove } from "./api";
+import { manualPlan } from "./manualPlan";
 import { parseSheets } from "./browserImport";
 import { applyEdit, logEdit, recount } from "./browserDomain";
 import { verify } from "./browserChecks";
@@ -7,7 +8,7 @@ import type { EventView, Command, Proposal, HandoffUpdate } from "./types";
 import tables from "../../examples/csv/tables.csv?raw";
 import guests from "../../examples/csv/guests.csv?raw";
 
-type Payload = { baseRevision:number; proposalId:string; command:Command;
+type Payload = { baseRevision:number; proposalId:string; command:Command; manual?:ManualMove;
   tablesCsv:string; guestsCsv:string; name:string; confirmUnseated:boolean };
 const key = (id:string) => "shaadios:browser:v1:" + id;
 // Drafts are private to this tab. The chart is shared by same-origin tabs on this browser.
@@ -81,7 +82,9 @@ export async function browserRequest(method:string,path:string,body:unknown) {
     }
     if(method==="PATCH")return save({...record,ev:applyEdit(ev,input.command)});
     if(path==="/proposals"){
-      draft=await plan(ev);
+      if (method!=="POST" || Object.keys(input).some(k=>!["baseRevision","manual"].includes(k)))
+        throw new ApiError(422,"invalidFields","Choose a party and destination or request a new plan.");
+      draft=input.manual === undefined ? await plan(ev) : manualPlan(ev, input.manual);
       return draft;
     }
     if(path==="/approvals"){

@@ -20,6 +20,9 @@ export class ApiError extends Error {
   }
 }
 
+/** A proposed change moves the whole party, optionally exchanging it with a second party. */
+export type ManualMove = {groupId:string; tableId:string; swapGroupId?:string};
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   if (browserMode) {
     const { browserRequest } = await import("./browserStore");
@@ -52,7 +55,8 @@ export const api = {
   dispatchMessage: (body:DispatchRequest) => request<DispatchResult>("POST","/messages",body),
   getEvent: () => request<EventView>("GET", ""),
   command: (baseRevision: number, command: Command) => request<EventView>("PATCH", "", { baseRevision, command }),
-  propose: (baseRevision: number) => request<Proposal>("POST", "/proposals", { baseRevision }),
+  propose: (baseRevision: number, manual?: ManualMove) =>
+    request<Proposal>("POST", "/proposals", { baseRevision, manual }),
   approve: (baseRevision: number, proposalId: string) =>
     request<EventView>("POST", "/approvals", { baseRevision, proposalId }),
   handoff: () => request<Handoff>("GET", "/handoff"),

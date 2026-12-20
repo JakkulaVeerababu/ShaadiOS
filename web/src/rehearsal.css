@@ -5,13 +5,6 @@
 .planner-actions button:hover:not(:disabled),.lab-switch button:hover:not(:disabled){background:#ede1c9;color:#4d3520}
 .planner-actions button:disabled {opacity:.5;cursor:default}
 .planner-actions button:nth-child(3){color:var(--wine);background:#f7ecea}
-.planner-actions:has(+.browser-mode){float:right;margin-top:-6px}
-.app .planner-actions+.browser-mode{min-height:50px;margin:0 15px 16px 0;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px}
-.planner-actions ~ .layout,.planner-actions ~ .banner{clear:both}
-@media(max-width:1020px){
-  .planner-actions:has(+.browser-mode){float:none;margin-top:0;margin-bottom:8px}
-  .app .planner-actions+.browser-mode{margin-right:0}
-}
 .chart-downloads {justify-content:flex-end}
 .map-toolbar .chart-downloads button {font-size:.75rem}
 .decision .test-lock{display:block;color:#17654e;margin-top:6px;text-align:left;font-size:.78rem}

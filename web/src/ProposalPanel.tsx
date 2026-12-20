@@ -28,9 +28,9 @@ export function ProposalPanel({ proposal: p, previous, before, currentApproved, 
   const keepPct = c ? Math.round((c.unchanged / Math.max(1, c.previouslyAssigned)) * 1000) / 10 : 0;
 
   return (
-    <section className={`card decision tone-${tone}`} aria-labelledby="proposal-title">
+    <section className={`card decision tone-${tone}`} tabIndex={-1} aria-labelledby="proposal-title">
       <div className="decision-head">
-        <span className="kicker">{unchanged ? "Already approved" : "Proposal"} · from revision {p.baseRevision}{!unchanged && " · not approved yet"}</span>
+        <span className="kicker">{unchanged ? "Already approved" : p.evidence?.workers===0 ? "Manual proposal" : "Proposal"} · from revision {p.baseRevision}{!unchanged && " · not approved yet"}</span>
         <div className={`status-line ${tone}`}>
           <span className="status-icon" aria-hidden="true">{ICON[tone]}</span>
           <span>{p.message}</span>
@@ -179,12 +179,13 @@ function EvidencePanel({ e, moved, proven }: { e: Evidence; moved: number; prove
         </span>
       </summary>
       <div className="ev-body">
+        {e.workers===0 ? <p className="ev-proof">You chose the destination. This checks all confirmed guests at their proposed tables. Use Find a plan to minimise moves.</p> :
         <ol className="ev-funnel" aria-label="How the search was narrowed">
           <li><strong>{e.groups}</strong><span>parties at {e.tables} tables</span></li>
           <li><strong>{e.lockedGroups}</strong><span>keep a promised table, fixed in place</span></li>
           <li><strong>{e.ruledOut}</strong><span>table options ruled out by seating rules or movement limits</span></li>
           <li className="hot"><strong>{e.decisions}</strong><span>real choices left for {e.movableGroups} parties ({e.movableGuests} people)</span></li>
-        </ol>
+        </ol>}
         {proven && e.lowerBound !== null && (
           <p className="ev-proof">
             CP-SAT proved that every valid plan moves at least <strong>{e.lowerBound}</strong> seated guests.
@@ -201,7 +202,7 @@ function EvidencePanel({ e, moved, proven }: { e: Evidence; moved: number; prove
             </li>
           ))}
         </ul>
-        <p className="ev-foot">OR-Tools CP-SAT · {e.constraints} constraints · {e.workers} search workers · checked again on approval</p>
+        <p className="ev-foot">{e.workers===0 ? "Manual seating change" : "OR-Tools CP-SAT · "+e.constraints+" constraints · "+e.workers+" search "+(e.workers===1?"worker":"workers")} · checked again on approval</p>
       </div>
     </details>
   );

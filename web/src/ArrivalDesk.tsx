@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Check, ChevronRight, Printer, Search, TicketCheck, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, MapPinned, Printer, Search, TicketCheck, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, API_URL, browserMode } from "./api";
 import { invitation, readArrivals, readInvitation, readyForArrivals, repeatedNames, saveArrival } from "./arrivals";
 import { InvitationReader } from "./InvitationReader";
 import type { EventView, Guest } from "./types";
 import "./arrivals.css";
+import { SeatPass } from "./SeatPass";
 
 const pageSize = 12;
 
@@ -41,6 +42,8 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
   const [error, setError] = useState("");
   const [undo, setUndo] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [print, setPrint] = useState<Guest[] | null>(null);
 
   useEffect(() => {
@@ -83,6 +86,8 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
   const guest = ev.guests.find(g => g.id === selected);
   const present = !!guest && ids.has(guest.id);
   const approved = !stale && !disabled && readyForArrivals(ev);
+  const destination = approved && guest?.confirmed && guest.table
+    ? ev.tables.find(t => t.id === guest.table && t.capacity > 0) : null;
   const checkedIn = ev.guests.filter(g => g.confirmed && ids.has(g.id)).length;
   const term = query.trim().toLowerCase();
   const matches = ev.guests.filter(g => {
@@ -93,7 +98,7 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
   });
   const visible = matches.slice(0, limit);
   const focusGuest = (id: string | null) => {
-    setSelected(id); setUndo(false); setNotice(""); setError("");
+    setSelected(id); setShowPass(false); setUndo(false); setNotice(""); setError("");
   };
 
   function scan(raw: string) {
@@ -101,23 +106,40 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
     catch (err) { setError((err as Error).message); }
   }
 
+  // Recheck before presenting, printing or recording, even between revision polls.
+  async function verifyDestination(person: Guest) {
+    let latest: EventView;
+    try { latest = await api.getEvent(); }
+    catch { setStale(true); throw new Error("Could not verify this chart. Check your connection."); }
+    if (latest.eventId !== ev.eventId || latest.revision !== ev.revision ||
+        latest.lastApprovalId !== ev.lastApprovalId || !readyForArrivals(latest) ||
+        !latest.guests.some(g => g.id === person.id && g.table === person.table && g.confirmed)) {
+      setStale(true);
+      throw new Error("The wedding has changed. Reload the latest chart.");
+    }
+  }
+
+  async function presentPass(person: Guest, printing = false) {
+    if (!destination || checking || saving) return;
+    setChecking(true); setError("");
+    try {
+      await verifyDestination(person);
+      // A slow request must never print the planner after this dialog closes.
+      if (!modal.current?.open) return;
+      if (!printing) setShowPass(true);
+      else if (document.querySelector("dialog.seat-pass[open]")) window.print();
+    } catch (err) {
+      setShowPass(false);
+      setError((err as Error).message);
+    } finally { setChecking(false); }
+  }
+
   async function record(person: Guest, arrived: boolean) {
-    if (!approved || unavailable || !person.confirmed || !person.table || saving) return;
+    if (!destination || unavailable || !person.confirmed || !person.table || saving || checking) return;
     setSaving(true);
     setError(""); setNotice("");
     try {
-      // Check just before recording, including between the planner's periodic revision polls.
-      const result = await saveArrival(key, person.id, arrived, async () => {
-        let latest: EventView;
-        try { latest = await api.getEvent(); }
-        catch { setStale(true); throw new Error("Could not verify this chart. Check your connection."); }
-        if (latest.eventId !== ev.eventId || latest.revision !== ev.revision ||
-            latest.lastApprovalId !== ev.lastApprovalId || !readyForArrivals(latest) ||
-            !latest.guests.some(g => g.id === person.id && g.table === person.table && g.confirmed)) {
-          setStale(true);
-          throw new Error("The wedding has changed. Nothing was recorded.");
-        }
-      });
+      const result = await saveArrival(key, person.id, arrived, () => verifyDestination(person));
       setIds(result.ids);
       setNotice(result.changed
         ? arrived ? "Arrival saved on this device." : "Check-in undone."
@@ -152,16 +174,20 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
         {unavailable && <p className="arrival-alert" role="alert">Unable to read this device’s attendance record. Check browser storage.</p>}
         {error && <p className="arrival-alert" role="alert">{error}</p>}
         {guest ? <>
-          <button type="button" className="linkish arrival-back" disabled={saving} onClick={() => focusGuest(null)} ref={back}>
+          <button type="button" className="linkish arrival-back" disabled={saving || checking} onClick={() => focusGuest(null)} ref={back}>
             <ArrowLeft size={16} aria-hidden/> Back to guests</button>
           <Pass ev={ev} guest={guest}/>
           {names.count(guest.label) > 1 && <p className="arrival-alert">
             {names.count(guest.label)} guests share this name. Match the invitation ID before directing them.
           </p>}
           <div className="arrival-destination">
-            <span>{guest.confirmed ? "Approved destination" : "RSVP pending"}</span>
+            <span>{guest.confirmed ? destination ? "Approved destination" : "Destination" : "RSVP pending"}</span>
             <strong>{!guest.confirmed ? "Ask the organiser" :
-              approved && guest.table ? <>Table <bdi>{guest.table}</bdi></> : "On hold"}</strong>
+              destination ? <>Table <bdi>{destination.id}</bdi></> : "On hold"}</strong>
+            {destination && <button type="button" className="seat-pass-open" aria-haspopup="dialog"
+              onClick={() => presentPass(guest)} disabled={saving || checking || !!print}>
+              <MapPinned size={16} aria-hidden/>{checking && !showPass ? "Verifying…" : "Show seat pass"}
+            </button>}
           </div>
           <div role="status">
             {present && <p className="arrival-present"><Check size={18} aria-hidden/> Already checked in</p>}
@@ -169,12 +195,12 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
           </div>
           {undo && present && <p>Remove this guest’s check-in from this browser?</p>}
           <div className="arrival-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => setPrint([guest])} disabled={!!print || disabled || stale}>
+            <button type="button" className="btn btn-secondary" onClick={() => setPrint([guest])} disabled={!!print || disabled || stale || checking}>
               <Printer size={16} aria-hidden/> Print invitation
             </button>
             {undo && present && <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => setUndo(false)}>Cancel</button>}
             <button type="button" className={present ? "btn btn-secondary" : "btn btn-primary"}
-              disabled={saving || unavailable || !approved || !guest.confirmed || !guest.table}
+              disabled={saving || checking || unavailable || !destination}
               onClick={() => present && !undo ? setUndo(true) : void record(guest, !present)}>
               {saving ? "Checking…" : present ? undo ? "Remove check-in" : "Undo check-in" : "Check in guest"}
             </button>
@@ -221,6 +247,10 @@ export function ArrivalDesk({ ev, disabled, onClose }: Props) {
         <p className="arrival-note">Each QR contains only the wedding and guest IDs. Confirm the guest’s identity in person. Camera images stay on this device.</p>
       </div>
     </dialog>
+    {showPass && destination && guest &&
+      <SeatPass name={guest.label} guestId={guest.id} wedding={ev.name} revision={ev.revision}
+        table={destination} tables={ev.tables} checking={checking}
+        onClose={() => setShowPass(false)} onPrint={() => presentPass(guest, true)}/>}
     {print && <section className="arrival-invites" aria-label="Printable invitations">
       {print.map(g => <Pass key={g.id} ev={ev} guest={g}/>)}
     </section>}

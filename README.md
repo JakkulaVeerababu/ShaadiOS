@@ -6,6 +6,8 @@
 
 **Repair a seating plan after a late RSVP.** Built for [Winter Hacks 2026](https://www.wemakedevs.org/aws/winter).
 
+[Project overview and feature list](docs/project-overview.md) · [Try a move or swap](https://jakkulaveerababu.github.io/ShaadiOS/#move) · [Open the arrival desk](https://jakkulaveerababu.github.io/ShaadiOS/#arrivals)
+
 Dinner is about to start. A family of eight has just confirmed, and one of them
 needs both warmth and a wheelchair place. The only suitable table is near the
 heaters, where Dadi is already seated and promised her place. ShaadiOS finds the
@@ -98,6 +100,22 @@ flowchart LR
 ## Run it locally
 
 Requirements: Python 3.12, Node 20+. Docker and AWS SAM CLI for the AWS path.
+
+### Open the local demo on Windows
+
+After installing the Python and web dependencies below, double-click **[Start ShaadiOS.cmd](Start%20ShaadiOS.cmd)**. It opens the [welcome page](http://localhost:5173/#welcome) on this computer. Keep the launcher window open while using the app. Press Ctrl+C in that window to stop the services it started.
+
+On a fresh start, the launcher saves the fictional wedding in `.local/reception-studio.json` and preserves it across restarts. It runs locally with external messaging disabled. If both ShaadiOS services are already running, it reopens that session with its existing storage. The separate manual commands below use the default store.
+
+### Try the planner
+
+1. Open the [planner](http://localhost:5173/#plan) and press **Ctrl+K** or **⌘K**. Search for `T01` or a guest. Select **Access** to see free wheelchair spaces or **Warmth** to see heated tables.
+2. Select **Hall view** for a room overview without guest names. Select a table or use the left and right arrow keys to review it. Press **Esc** to return to the planner.
+3. Start with a fresh sample wedding. Choose **Move or swap** and move **Cousins** to **T02**. The direct move needs 12 places at a 10-place table. Switch to **Swap**, choose **College friends** and preview the six changes. Check the current and proposed charts, then discard the preview. Manual plans are checked for feasibility and make no claim to move the fewest people.
+4. Select **Sharma family**, confirm all eight and choose **Find a plan**. Inspect the proposed moves and rule checks. Choose **Approve plan** to save them. For a rehearsal that leaves the chart untouched, use the [crisis simulator](http://localhost:5173/#simulate).
+5. From the [arrival desk](http://localhost:5173/#arrivals), find a confirmed guest, choose **Show seat pass** and try English, Hindi or Telugu. The printable view shows one guest, their table and the hall map. It checks the approved revision again before printing.
+
+### Manual setup
 
 ```powershell
 pip install -r backend/requirements-dev.txt

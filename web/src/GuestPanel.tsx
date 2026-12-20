@@ -8,6 +8,7 @@ interface Props {
   guests: Guest[];
   selectedGroup: string | null;
   onSelectGroup: (id: string | null) => void;
+  onMove?: () => void;
   onCommand: (c: Command) => Promise<boolean>;
   onSplit: (groupId: string) => void;
   busy: boolean;
@@ -21,7 +22,7 @@ function initials(label: string) {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {}, onCancelGroup, pairs = [] }: Props) {
+export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, onSplit, busy, names = {}, onCancelGroup, pairs = [], onMove }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [limit, setLimit] = useState(12);
@@ -149,6 +150,11 @@ export function GuestPanel({ guests, selectedGroup, onSelectGroup, onCommand, on
               <button type="button" className="btn btn-primary" disabled={busy}
                 onClick={() => onCommand({ type: "confirmGroup", groupId: selectedGroup })}>
                 Confirm all {members.length} as one party
+              </button>
+            )}
+            {onMove && allConfirmed && !locked && tables.length===1 && (
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={onMove}>
+                {seatedTogether ? "Move this party" : "Choose a table"}
               </button>
             )}
             {seatedTogether && !locked && (

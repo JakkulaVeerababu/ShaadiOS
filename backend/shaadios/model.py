@@ -179,9 +179,16 @@ class PatchRequest(Strict):
     command: Command
 
 
+class ManualMove(Strict):
+    groupId: str = Field(min_length=1, max_length=64)
+    tableId: str = Field(min_length=1, max_length=32)
+    swapGroupId: Optional[str] = Field(default=None, min_length=1, max_length=64)
+
+
 class ProposalRequest(Strict):
     baseRevision: int
     timeLimitSeconds: float = Field(default=5.0, gt=0, le=30)
+    manual: Optional[ManualMove] = None
 
 
 class ApprovalRequest(Strict):

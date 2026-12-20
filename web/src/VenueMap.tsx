@@ -10,7 +10,11 @@ const SEAT_R = 4.6;
 const SEAT_RING = R + 11;
 const FLAME = "M0,-4.5 C2.8,-1.5 3.6,0.6 3.6,2 C3.6,4.2 1.9,5.4 0,5.4 C-1.9,5.4 -3.6,4.2 -3.6,2 C-3.6,0.4 -2.4,-0.6 -1.6,-1.6 C-1.4,0 -0.6,0.8 0.2,0.8 C0.2,-1 -0.6,-2.6 0,-4.5 Z";
 
+export type HallLayer = "seating" | "warmth" | "access" | "space";
+
 interface Props {
+  presentation?: boolean;
+  layer?: HallLayer;
   tables: Table[];
   approved: Record<string, number>;
   proposed: Record<string, number> | null;
@@ -53,6 +57,7 @@ export function seatsFor(t: Table, stay: number, arriving: number, wheelchairUse
 export function VenueMap(p: Props) {
   const { tables, approved, proposed, leaving, arriving, changed, moves, selected, onSelect, highlightOnlyChanged } = p;
   const alerts = p.alerts ?? new Set<string>();
+  const layer=p.layer??"seating";
   const cols = Math.max(...tables.map((t) => t.x)) + 1;
   const rows = Math.max(...tables.map((t) => t.y)) + 1;
   const width = PAD_X + cols * CELL + 16;
@@ -72,7 +77,7 @@ export function VenueMap(p: Props) {
 
   return (
     <svg
-      className="venue"
+      className={"venue layer-"+layer}
       viewBox={`0 0 ${width} ${height}`}
       role="group"
       aria-label="Floor plan. Each table is a button; the table list offers the same information."
@@ -113,7 +118,10 @@ export function VenueMap(p: Props) {
       </defs>
 
       <g aria-hidden="true" className="hall-decor">
-        <rect x={floor.x} y={floor.y} width={floor.w} height={floor.h} rx={26} fill="url(#floorWash)" className="floor" />
+        <rect x={floor.x} y={floor.y} width={floor.w} height={floor.h} rx={22} fill="url(#floorWash)" className="floor" />
+        <rect x={floor.x+5} y={floor.y+5} width={floor.w-10} height={floor.h-10} rx={18} className="hall-inlay" />
+        {Array.from({length:Math.max(0,rows-1)},(_,row)=>Array.from({length:Math.max(0,cols-1)},(_,col)=>
+          <path key={row+"-"+col} className="aisle-star" transform={`translate(${PAD_X+(col+1)*CELL},${PAD_Y+(row+1)*CELL})`} d="M0 -4 Q0 0 4 0 Q0 0 0 4 Q0 0 -4 0 Q0 0 0 -4Z"/>))}
         <rect x={floor.x + 0.5} y={floor.y + 0.5} width={floor.w - 1} height={floor.h - 1} rx={25} className="floor-inner" />
         <rect x={stage.x} y={stage.y} width={stage.w} height={stage.h} rx={20} fill="url(#stageGrad)" className="stage" />
         <rect x={stage.x + 5} y={stage.y + 5} width={stage.w - 10} height={stage.h - 10} rx={15} className="stage-inner" />
@@ -138,7 +146,14 @@ export function VenueMap(p: Props) {
         const inn = arriving[t.id] ?? 0;
         const isChanged = changed.has(t.id);
         const isAlert = alerts.has(t.id);
-        const open = before < t.capacity;
+        const open = after < t.capacity;
+        const available=Math.max(0,t.capacity-after);
+        const accessible=Math.min(available, Math.max(0,t.wheelchairSpaces-(p.wheelchairUse[t.id]??0)));
+        const focus=layer==="access"?accessible>0:layer==="space"?open:layer==="warmth"?t.warmth==="warm"&&t.capacity>0:false;
+        const metric = !t.capacity ? "Closed" :
+          layer==="access"? (t.wheelchairSpaces ? accessible+" free" : "—") :
+          layer==="space"? (available ? available+" free":"Full") :
+          layer==="warmth"? (t.warmth==="warm"?"Warm":t.warmth==="sheltered"?"Sheltered":"Draughty") : null;
         const quiet = !open && !isChanged && !isAlert && selected !== t.id;
         const dim = !!(highlightOnlyChanged && changed.size && proposed && !isChanged && selected !== t.id);
         const seats = seatsFor(t, proposed ? before - out : before, proposed ? inn : 0, p.wheelchairUse[t.id] ?? 0);
@@ -146,7 +161,8 @@ export function VenueMap(p: Props) {
         const label =
           `${t.id}, ${WARMTH_LABEL[t.warmth]}, ${t.wheelchairSpaces} wheelchair place${t.wheelchairSpaces === 1 ? "" : "s"}, ` +
           `${before} of ${t.capacity} seated` + (isAlert ? ", needs attention" : "") +
-          (proposed && isChanged ? `, proposed ${after}: ${out} leave, ${inn} arrive` : "");
+          (proposed && isChanged ? `, proposed ${after}: ${out} leave, ${inn} arrive` : "")+
+          (layer==="access" ? ", "+accessible+" free wheelchair places" : layer==="space" ? ", "+available+" free places" : "");
         return (
           <g
             key={t.id}
@@ -154,10 +170,11 @@ export function VenueMap(p: Props) {
             tabIndex={0}
             aria-pressed={selected === t.id}
             aria-label={label}
-            className={`tbl ${t.warmth} ${isChanged ? "changed" : ""} ${isAlert ? "alert" : ""} ${t.capacity === 0 ? "closed" : ""} ${quiet ? "quiet" : "open"} ${dim ? "dim" : ""} ${selected === t.id ? "sel" : ""}`}
+            className={`tbl ${t.warmth} ${focus?"standout":""} ${isChanged ? "changed" : ""} ${isAlert ? "alert" : ""} ${t.capacity === 0 ? "closed" : ""} ${quiet ? "quiet" : "open"} ${dim ? "dim" : ""} ${selected === t.id ? "sel" : ""}`}
             onClick={() => onSelect(t.id)}
             onKeyDown={key(t.id)}
           >
+            <title>{t.id} · {WARMTH_LABEL[t.warmth]} · {after}/{t.capacity} seats · {accessible} free wheelchair places</title>
             <circle cx={cx} cy={cy} r={SEAT_RING + 9} className="hit" />
             {isChanged && <circle cx={cx} cy={cy} r={SEAT_RING + 8} className="change-ring" />}
             {isAlert && !isChanged && <circle cx={cx} cy={cy} r={SEAT_RING + 8} className="alert-ring" />}
@@ -174,10 +191,14 @@ export function VenueMap(p: Props) {
               );
             })}
             <circle cx={cx} cy={cy} r={R} fill={fill} className="tbl-shape" filter="url(#lift)" />
+            {p.presentation && <text className="projected-id" x={cx} y={cy+10} textAnchor="middle"
+              aria-hidden textLength={t.id.length>2?66:undefined} lengthAdjust="spacingAndGlyphs">
+              {t.id.length>5?t.id.slice(0,4)+"…":t.id}
+            </text>}
             {(() => {
-              const occ = proposed && after !== before ? `${before}→${after}`
-                : open ? `${t.capacity - before} free`
-                : isAlert ? `${before}/${t.capacity}` : "";
+              const occ = metric ?? (proposed && after !== before ? `${before}→${after}`
+                : open ? `${available} free`
+                : isAlert ? `${before}/${t.capacity}` : "");
               const warm = t.warmth === "warm";
               const idY = occ ? cy + (warm ? 5 : -1) : cy + (warm ? 8 : 4.5);
               return (

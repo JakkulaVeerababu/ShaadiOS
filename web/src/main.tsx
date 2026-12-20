@@ -7,6 +7,7 @@ import "@fontsource-variable/inter";
 import "./styles.css";
 import "./welcome.css";
 import "./planner.css";
+import "./studio.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
@@ -13,11 +14,11 @@ from .explain import explain
 from .handoff import active_steps, can_update, instruction_view, needs_route_review, reconcile
 from .model import (AddGuest, AddSeparation, Guest, RemoveSeparation, UpdateGuest,
                     ApprovalRequest, CancelGroup, ConfirmGroup, UpdateTable, EventFile, EventState, LockGroup,
-                    HandoffRequest, PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
+                    HandoffRequest, ManualMove, PatchRequest, ProposalRequest, SplitGroup, UnlockGroup,
                     Strict, check_event_file, check_groups_and_pairs, split_group_ids, state_from_file)
 from .messaging import enabled as messaging_enabled
 from .moves import build_moves, group_name
-from .solver import solve
+from .solver import SolveResult, build_groups, solve
 from .storage import ConflictError, get_store
 from .validator import check_assignment
 
@@ -425,6 +426,61 @@ def create_import(event_id: str, body: dict) -> dict:
     return _insert_event(event, confirm_unseated=request.confirmUnseated)
 
 
+def _manual_plan(state: EventState, manual: ManualMove) -> SolveResult:
+    """Construct one exact placement on a copy. The standard verifier and approval flow follow."""
+    start = time.perf_counter()
+    tables = state.table_map()
+    confirmed = state.confirmed_set()
+
+    def party(group_id: str) -> tuple[list[Guest], str | None]:
+        members = [g for g in state.guests if g.groupId == group_id]
+        if not members:
+            raise ApiError(422, "invalidManualMove", "Choose a party on the current guest list.")
+        name = group_name(group_id, state.groupNames)
+        if any(g.id not in confirmed for g in members):
+            raise ApiError(422, "invalidManualMove", f"Confirm all RSVPs for {name} first.")
+        if any(g.locked for g in members):
+            raise ApiError(422, "invalidManualMove",
+                           f"{name} has a promised seat. Agree on a change and unlock the party first.")
+        origins = {state.assignments.get(g.id) for g in members}
+        if len(origins) != 1:
+            raise ApiError(422, "invalidManualMove",
+                           f"{name} has mixed starting positions. Use Find a plan to seat them together.")
+        return members, origins.pop()
+
+    target = manual.tableId
+    if target not in tables or not tables[target].capacity:
+        raise ApiError(422, "invalidManualMove", "Select an open destination table.")
+    first, origin = party(manual.groupId)
+    if origin == target:
+        raise ApiError(422, "invalidManualMove", f"This party is already at {target}. Choose another table.")
+    seats = {**state.assignments, **{g.id: target for g in first}}
+    if manual.swapGroupId is not None:
+        if origin is None:
+            raise ApiError(422, "invalidManualMove",
+                           "A waiting party can take free seats. Choose a seated party for a swap.")
+        second, other_origin = party(manual.swapGroupId)
+        if other_origin != target:
+            raise ApiError(422, "invalidManualMove", f"Select the other party from {target}.")
+        seats.update({g.id: origin for g in second})
+    if confirmed - seats.keys():
+        raise ApiError(422, "invalidManualMove",
+                       "Other guests are still waiting. Use Find a plan to seat everyone.")
+
+    groups = build_groups(state)
+    unlocked = [g for g in groups.values() if not g.locked_table]
+    stats = {
+        "groups": len(groups), "tables": len(tables), "lockedGroups": len(groups) - len(unlocked),
+        "movableGroups": len(unlocked), "movableGuests": sum(len(g.members) for g in unlocked),
+        "decisions": 0, "ruledOut": 0, "constraints": 0, "lowerBound": None, "workers": 0,
+    }
+    moved = sum(seats[gid] != tid for gid, tid in state.assignments.items())
+    unmet = sum(g.id in confirmed and g.prefersWarmth and not g.needsWarmth and
+                tables[seats[g.id]].warmth != "warm" for g in state.guests)
+    return SolveResult("FEASIBLE", seats, moves=moved, unmet_preferences=unmet,
+                       stats=stats, seconds=time.perf_counter() - start)
+
+
 def create_proposal(event_id: str, body: dict) -> dict:
     req = ProposalRequest.model_validate(body)
     state = _load(event_id)
@@ -434,7 +490,10 @@ def create_proposal(event_id: str, body: dict) -> dict:
     if issues:
         raise ApiError(422, "contradictoryInput", "The current rules contradict each other.", issues)
 
-    result = solve(state, time_limit=req.timeLimitSeconds)
+    if "manual" in body and (req.manual is None or
+                             ("swapGroupId" in req.manual.model_fields_set and req.manual.swapGroupId is None)):
+        raise ApiError(422, "invalidManualMove", "Choose a party and a destination table.")
+    result = _manual_plan(state, req.manual) if req.manual else solve(state, time_limit=req.timeLimitSeconds)
     out = {"eventId": event_id, "baseRevision": state.revision, "status": result.status,
            "message": MESSAGES[result.status], "seconds": round(result.seconds, 3),
            "proposalId": None}
@@ -449,9 +508,21 @@ def create_proposal(event_id: str, body: dict) -> dict:
         return out
 
     check = check_assignment(state, result.assignments)
+    if req.manual:
+        if not check["ok"]:
+            issue = check["violations"][0]
+            suggestion = {
+                "wheelchair": "Choose a table with more wheelchair spaces.",
+                "warmth": "Choose a warm destination.",
+                "splitGroup": "Use Find a plan to seat everyone together.",
+            }.get(issue["kind"], "Choose a different table or swap.")
+            raise ApiError(422, "invalidManualMove", f"{issue['message']} {suggestion}", check["violations"])
+        out["message"] = "Manual change passes all 7 seating checks."
     moves = build_moves(state, result.assignments)
     claimed_moved = sum(m["count"] for m in moves if not m["firstAssignment"])
-    if not check["ok"] or claimed_moved != check["counts"]["moved"] or claimed_moved != result.moves:
+    claimed_first = sum(m["count"] for m in moves if m["firstAssignment"])
+    if (not check["ok"] or claimed_moved != check["counts"]["moved"] or claimed_moved != result.moves
+            or claimed_first != check["counts"]["firstAssignments"]):
         ref = uuid.uuid4().hex[:12]
         print(f"VALIDATION_FAILED ref={ref} event={event_id} violations={len(check['violations'])}")
         out.update(status="MODEL_INVALID", message=MESSAGES["MODEL_INVALID"], diagnosticRef=ref)

@@ -88,6 +88,7 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
   }, [onClose]);
   const rows: [string, string][] = [
     ["/", "Search guests"],
+    ["Ctrl K", "Find a guest, table or tool in the planner"],
     ["F", "Find a plan or recalculate"],
     ["P", "Planner view"],
     ["U", "Usher view"],

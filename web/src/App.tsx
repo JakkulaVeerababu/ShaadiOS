@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError, EVENT_ID, browserMode } from "./api";
+import { api, ApiError, EVENT_ID, browserMode, type ManualMove } from "./api";
 import { Activity } from "./Activity";
 import { Review } from "./Review";
 import { Dispatch } from "./Dispatch";
@@ -13,23 +13,29 @@ import { ImportCheck, startFreshDemo } from "./ImportCheck";
 import { canProtect, groupName, groupsOf, journey, occupancy, pairParts, proposedOccupancy, tableDeltas, WARMTH_LABEL } from "./logic";
 import { ProposalPanel } from "./ProposalPanel";
 import type { Command, EventView, Handoff, Proposal, Remedy, Table } from "./types";
-import { VenueMap } from "./VenueMap";
+import { VenueMap, type HallLayer } from "./VenueMap";
+import { FastFind } from "./FastFind";
+import { HallView } from "./HallView";
+import { Maximize2 } from "lucide-react";
 import { LANGS, USHER_TEXT, type Lang } from "./usherText";
 import { UsherRun } from "./UsherRun";
 
 import { Overview, ExportChart, TableGuide, NextStep, useDialogFocus, wheelchairUse } from "./PlanningTools";
-import { ArrowLeft, Minus, Plus, Scan, FilePlus2, ScanLine, ShieldCheck, FlaskConical } from "lucide-react";
+import { ArrowLeft, Minus, Plus, Scan, FilePlus2, ScanLine, ShieldCheck, FlaskConical, ArrowLeftRight, WandSparkles, Search, Accessibility, Flame, Armchair, LayoutGrid } from "lucide-react";
 import { MovementReplay } from "./MovementReplay";
 import "./rehearsal.css";
 const ArrivalDesk = lazy(()=>import("./ArrivalDesk").then(m=>({default:m.ArrivalDesk})));
 const Rehearsal = lazy(()=>import("./RehearsalPanel"));
+const SeatChange = lazy(()=>import("./SeatChange"));
 
-type PlannerTool = "scenario" | "resilience" | "arrival" | "scale";
+export type PlannerTool = "scenario" | "resilience" | "arrival" | "scale" | "manual";
 function linkedTool(): PlannerTool | null {
   switch(location.hash) {
     case "#simulate": return "scenario";
     case "#resilience": return "resilience";
     case "#scale": return "scale";
+    case "#move": return "manual";
+    case "#arrivals": return "arrival";
     default: return null;
   }
 }
@@ -121,12 +127,17 @@ export default function App({role="organizer"}:{role?:Role}) {
   const usherOnly = role==="usher";
   const canEdit = role==="organizer";
   const allowImport = canEdit && !secureMode;
-  const [tool,setTool]=useState<PlannerTool|null>(linkedTool);
+  const [tool,setTool]=useState<PlannerTool|null>(()=>canEdit ? linkedTool() : null);
   const [protect,setProtect]=useState<string|null>(null);
+  const [manualError,setManualError]=useState("");
+  const [finder,setFinder]=useState(false);
+  const [layer,setLayer]=useState<HallLayer>("seating");
+  const [expanded,setExpanded]=useState(false);
   const closeTool=()=>{
     if(linkedTool()) history.replaceState(history.state, "", "#plan");
     setTool(null);
     setProtect(null);
+    setManualError("");
   };
   const [ev, setEv] = useState<EventView | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
@@ -195,10 +206,10 @@ export default function App({role="organizer"}:{role?:Role}) {
     return () => clearTimeout(t);
   }, [notice]);
 
+  useEffect(()=>{ setOriginal(false); }, [proposal]);
   // On a narrow phone, lead with the move list and let the organiser expand the map.
   useEffect(() => {
     setMapOpen(!(narrow && proposal));
-    setOriginal(false);
     if (proposal) {
       const decision = document.querySelector<HTMLElement>(".decision");
       if (decision && (narrow || decision.getBoundingClientRect().top < 0)) decision.scrollIntoView({block:"start"});
@@ -270,8 +281,11 @@ export default function App({role="organizer"}:{role?:Role}) {
       setView(location.hash === "#usher" ? "usher" : "plan");
       setWelcome(location.hash === "#welcome");
       setReviewing(location.hash === "#review");
-      setTool(linkedTool());
+      setTool(canEdit ? linkedTool() : null);
+      setExpanded(false);
+      setFinder(false);
       setProtect(null);
+      setManualError("");
       setImporting(location.hash === "#import");
       setPending(null);
       setShowKeys(false);
@@ -280,7 +294,7 @@ export default function App({role="organizer"}:{role?:Role}) {
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [canEdit,usherOnly]);
 
   useEffect(() => {
     setHandoff(null);
@@ -344,6 +358,27 @@ export default function App({role="organizer"}:{role?:Role}) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const previewManual = async (manual: ManualMove) => {
+    if (!ev || readOnly || remote) return;
+    setBusy("solving");
+    setManualError("");
+    try {
+      const plan = await api.propose(ev.revision,manual);
+      if (!plan.assignments || !plan.proposalId) {
+        setManualError(plan.message);
+        return;
+      }
+      preview(plan);
+      closeTool();
+      say(null);
+      setAnnounce(plan.message);
+      requestAnimationFrame(()=>document.querySelector<HTMLElement>(".decision")?.focus());
+    } catch (err) {
+      if(err instanceof ApiError && (err.status===409 || err.status===0)) handleError(err);
+      else setManualError(err instanceof Error ? err.message : "Unable to check these seats. Try again.");
+    } finally { setBusy(false); }
   };
 
   const findPlan = async () => {
@@ -468,12 +503,17 @@ export default function App({role="organizer"}:{role?:Role}) {
   // Keyboard shortcuts. Approving is deliberately never a single key.
   const findRef = useRef(findPlan);
   findRef.current = findPlan;
-  const modalOpen = !!(pending || split || showKeys || tool);
+  const modalOpen = !!(pending || split || showKeys || (canEdit && tool) || finder);
   useDialogFocus(modalOpen);
   useEffect(() => {
     if (welcome || importing || reviewing || usherOnly) return;
     const onKey = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
+      if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==="k" && !modalOpen && view==="plan" && ev){
+        e.preventDefault();
+        setFinder(true);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       const typing = !!el && (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable);
@@ -496,7 +536,7 @@ export default function App({role="organizer"}:{role?:Role}) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [modalOpen, welcome, importing, reviewing, showKeys, view, usherOnly]);
+  }, [modalOpen, welcome, importing, reviewing, showKeys, view, usherOnly, ev]);
 
   const approvedOcc = useMemo(() => (ev ? occupancy(ev.guests, ev.tables) : {}), [ev]);
   const proposedOcc = useMemo(() => (ev && proposal?.assignments ? proposedOccupancy(ev, proposal) : null), [ev, proposal]);
@@ -508,6 +548,7 @@ export default function App({role="organizer"}:{role?:Role}) {
     .filter(([,members]) => canProtect(members)).map(([id]) => id)), [ev]);
 
   const pickTable = (id: string) => {
+    setSelectedGroup(null);
     setSelectedTable(id);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".roster")?.focus());
   };
@@ -554,9 +595,45 @@ export default function App({role="organizer"}:{role?:Role}) {
     ? ev.guests.filter((g) => proposal.assignments![g.id] === selectedTable && g.table !== selectedTable)
     : [];
   const tableInfo = ev.tables.find((t) => t.id === selectedTable);
+  const displayedOccupancy = (!original && proposedOcc) || approvedOcc;
+  const wheel = wheelchairUse(ev, original ? null : proposal);
+  const free = (t:Table) => Math.max(0,t.capacity-(displayedOccupancy[t.id]??0));
+  const remaining = ev.tables.reduce((n,t)=>n+free(t),0);
+  const warmPlaces = ev.tables.filter(t=>t.warmth==="warm").reduce((n,t)=>n+free(t),0);
+  const accessPlaces = ev.tables.reduce((n,t)=>n+Math.min(free(t),Math.max(0,t.wheelchairSpaces-(wheel[t.id]??0))),0);
+  const metric = (n:number) => n+" free "+(n===1?"place":"places");
+  const venue = {
+    tables: ev.tables, approved: approvedOcc, proposed: original ? null : proposedOcc,
+    wheelchairUse: wheel, layer, leaving: original ? {} : deltas.leaving,
+    arriving: original ? {} : deltas.arriving, changed: original ? new Set<string>() : changed,
+    moves: original ? [] : proposal?.moves ?? [], alerts: new Set((ev.attention ?? []).map(a=>a.table)),
+  };
+  const layers = (
+    <div className="view-switch">
+      <div role="group" aria-label="Floor plan layers">
+        {([
+          ["seating","Seats",LayoutGrid],["space","Free places",Armchair],
+          ["warmth","Warmth",Flame],["access","Access",Accessibility],
+        ] as const).map(([id,name,Icon])=>
+          <button key={id} type="button" aria-pressed={layer===id} onClick={()=>setLayer(id)}>
+            <Icon size={15} aria-hidden/>{name}
+          </button>)}
+      </div>
+      <span aria-live="polite">{layer==="access"?metric(accessPlaces)+" for wheelchairs":
+        layer==="warmth"?metric(warmPlaces)+" by heaters":
+        layer==="space"?metric(remaining)+" across "+ev.tables.filter(free).length+(ev.tables.filter(free).length===1?" table":" tables"):
+        ev.tables.length+" tables · "+ev.counts.places+" places"}</span>
+    </div>
+  );
+  const compare = proposedOcc && (
+    <div className="compare-tools" role="group" aria-label="Compare seating">
+      <button aria-pressed={original} onClick={()=>setOriginal(true)}>Current</button>
+      <button aria-pressed={!original} onClick={()=>setOriginal(false)}>Proposed</button>
+    </div>
+  );
 
   return (
-    <div className="app">
+    <div className={"app "+(view==="plan"?"planning":"usher-view")}>
       <a href="#main" className="skip" onClick={e=>{
         e.preventDefault();
         document.getElementById("main")?.focus();
@@ -586,13 +663,31 @@ export default function App({role="organizer"}:{role?:Role}) {
       </header>
 
       {view === "plan" && <Overview ev={ev} />}
-      {view==="plan" && canEdit && <div className="planner-actions no-print" role="group" aria-label="Wedding tools">
+      {view==="plan" && <div className="studio-bar no-print">
+        <button type="button" className="quick-launch" aria-label="Quick search" aria-keyshortcuts="Control+k Meta+k" onClick={()=>setFinder(true)}>
+          <Search size={17}/> <span>Find a guest, table or tool</span><kbd>Ctrl K</kbd>
+        </button>
+      {canEdit && <div className="planner-actions no-print" role="group" aria-label="Wedding tools">
+        <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("manual")}><ArrowLeftRight size={17}/>Move or swap</button>
         <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("scenario")}><FlaskConical size={17}/>Crisis simulator</button>
         <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("resilience")}><ShieldCheck size={17}/>Resilience check</button>
-        <button type="button" disabled={readOnly || !!remote} onClick={()=>setTool("arrival")}><ScanLine size={17}/>Arrival desk</button>
+        <button type="button" className="desk-open" disabled={readOnly || !!remote} onClick={()=>setTool("arrival")}><ScanLine size={17}/>Arrival desk</button>
       </div>}
+      </div>}
+      {finder && <FastFind ev={ev} tools={canEdit && !readOnly && !remote} onClose={()=>setFinder(false)}
+        onPick={item=>{
+          setFinder(false);
+          if(item.kind==="tool") setTool(item.id);
+          else if(item.kind==="table") pickTable(item.id);
+          else {
+            setSelectedGroup(item.id);
+            requestAnimationFrame(()=>document.querySelector<HTMLElement>(".group-card")?.focus());
+          }
+        }}/>}
       {view==="plan" && canEdit && tool && <Suspense fallback={<p role="status">Opening wedding tools…</p>}>
-        {tool==="arrival" ? <ArrivalDesk key={ev.eventId} ev={ev} disabled={readOnly || !!remote} onClose={closeTool}/> :
+        {tool==="manual" ? <SeatChange ev={ev} initialTable={selectedTable} initialGroup={selectedGroup}
+          error={manualError} busy={!!busy} stale={!!remote || offline || stale!==null} onClose={closeTool} onPreview={previewManual}/> :
+         tool==="arrival" ? <ArrivalDesk key={ev.eventId} ev={ev} disabled={readOnly || !!remote} onClose={closeTool}/> :
           <Rehearsal key={ev.eventId+"-"+ev.revision+"-"+tool} ev={ev} initial={tool} protect={protect}
             proposal={proposal} stale={!!remote || offline || stale!==null} onClose={closeTool}/>}
       </Suspense>}
@@ -703,7 +798,7 @@ export default function App({role="organizer"}:{role?:Role}) {
                   <h2 className="display">The reception hall</h2>
                 </div>
                 <div className="hall-actions">
-                  {proposal?.assignments && !original && (
+                  {proposal?.assignments && !original && layer==="seating" && (
                     <label className="switch">
                       <input type="checkbox" checked={onlyChanged} onChange={(e) => setOnlyChanged(e.target.checked)} />
                       <span className="switch-track" aria-hidden="true" />
@@ -711,8 +806,8 @@ export default function App({role="organizer"}:{role?:Role}) {
                     </label>
                   )}
                   <button type="button" id="solve" className="btn btn-primary btn-lg" onClick={findPlan} disabled={readOnly} aria-busy={busy === "solving"}>
-                    {busy === "solving" && <span className="spinner" aria-hidden="true" />}
-                    {busy === "solving" ? "Finding a plan…" : proposal ? "Recalculate" : "Find a plan"}
+                    {busy === "solving" ? <span className="spinner" aria-hidden="true" /> : <WandSparkles size={16} aria-hidden="true"/>}
+                    {busy === "solving" ? "Finding a plan…" : proposal?.evidence?.workers===0 ? "Find a plan" : proposal ? "Recalculate" : "Find a plan"}
                     {!busy && <kbd className="kbd-hint" aria-hidden="true">F</kbd>}
                   </button>
                 </div>
@@ -728,24 +823,28 @@ export default function App({role="organizer"}:{role?:Role}) {
               </p>
 
               {proposal?.assignments && !!proposal.moves?.length && <MovementReplay key={proposal.proposalId ?? "preview"} ev={ev} proposal={proposal} />}
-              <details className="map-wrap" open={mapOpen} onToggle={(e) => setMapOpen((e.target as HTMLDetailsElement).open)}>
+              <details className="map-wrap" open={expanded || mapOpen} onToggle={(e) => setMapOpen((e.target as HTMLDetailsElement).open)}>
                 <summary>{mapOpen ? "Hide floor plan" : "Show floor plan"}</summary>
+                {!expanded && layers}
                 <div className="map-toolbar">
                   <div className="zoom-tools" role="group" aria-label="Map zoom">
                     <button aria-label="Zoom out" disabled={zoom <= 100} onClick={()=>setZoom(zoom-25)}><Minus size={16}/></button>
                     <button aria-label="Reset zoom" onClick={()=>setZoom(100)}><Scan size={15}/>{zoom}%</button>
                     <button aria-label="Zoom in" disabled={zoom >= 250} onClick={()=>setZoom(zoom+25)}><Plus size={16}/></button>
                   </div>
-                  {proposedOcc && <div className="compare-tools" role="group" aria-label="Compare seating">
-                    <button aria-pressed={original} onClick={()=>setOriginal(true)}>Current</button>
-                    <button aria-pressed={!original} onClick={()=>setOriginal(false)}>Proposed</button>
-                  </div>}
+                  <button className="expand-hall" type="button" onClick={()=>setExpanded(true)} disabled={blocked || !!remote}>
+                    <Maximize2 size={15} aria-hidden/>Hall view
+                  </button>
+                  {!expanded && compare}
                   <ExportChart ev={ev} disabled={offline || !!remote || stale !== null || !!busy} />
                 </div>
                 {narrow && <p className="pan-note">Swipe to explore the hall. Tap a table to view guests.</p>}
                 {!original && (proposal?.moves?.length ?? 0) > 10 && (
                   <p className="pan-note">Select a table for up to six routes. The review list includes all moves.</p>
                 )}
+                {expanded ? <HallView venue={venue} revision={ev.revision} approved={ev.revision===ev.approvedRevision}
+                     paused={blocked || !!remote} initial={selectedTable} layers={layers} compare={compare}
+                     onClose={()=>setExpanded(false)} /> :
                 <div className="map-scroll" tabIndex={0} role="region" aria-label="Scrollable floor plan">
                   <div style={{
                     width: zoom + "%",
@@ -753,22 +852,10 @@ export default function App({role="organizer"}:{role?:Role}) {
                     maxWidth: mapColumns * 162 * zoom / 100,
                     margin: "auto",
                   }}>
-                    <VenueMap
-                      tables={ev.tables}
-                      approved={approvedOcc}
-                      proposed={original ? null : proposedOcc}
-                      wheelchairUse={wheelchairUse(ev, original ? null : proposal)}
-                      leaving={original ? {} : deltas.leaving}
-                      arriving={original ? {} : deltas.arriving}
-                      changed={original ? new Set<string>() : changed}
-                      moves={original ? [] : proposal?.moves ?? []}
-                      selected={selectedTable}
-                      onSelect={pickTable}
-                      highlightOnlyChanged={!original && onlyChanged}
-                      alerts={new Set((ev.attention ?? []).map((a) => a.table))}
-                    />
+                    <VenueMap {...venue} selected={selectedTable} onSelect={pickTable}
+                      highlightOnlyChanged={!original && onlyChanged && layer==="seating"} />
                   </div>
-                </div>
+                </div>}
               </details>
               <ul className="legend" aria-label="Legend">
                 <li><span className="lg seat-taken" />Seated</li>
@@ -868,6 +955,7 @@ export default function App({role="organizer"}:{role?:Role}) {
               guests={ev.guests}
               selectedGroup={selectedGroup}
               onSelectGroup={setSelectedGroup}
+              onMove={canEdit && !remote ? ()=>setTool("manual") : undefined}
               onCommand={runCommand}
               onSplit={(gid) => setSplit({ groupId: gid, parts: pairParts(ev.guests.filter((g) => g.groupId === gid).map((g) => g.id)) })}
               busy={readOnly}
