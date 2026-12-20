@@ -38,9 +38,11 @@ function Task({ track }: { track: Track }) {
           <p>Choose <strong lang={track}>{tracks[track].switchLabel}</strong> on the sheet. Read these examples aloud. Which way should a guest go, and when should you stop?</p>
           <div className="review-example" lang={track}>
             <strong>{lang.entry} → T02 · {lang.guests(1)}</strong>
+            <strong>T02 → T03 · {lang.guests(2)}</strong>
             <p>{lang.order}</p>
             <p>{lang.paused}</p>
             <p>{lang.coordinate}</p>
+            <p>{lang.revised}</p>
           </div>
           <a className="btn" href={location.pathname + "#usher"} target="_blank" rel="noopener noreferrer">
             Open usher sheet <ArrowUpRight aria-hidden size={17}/>
@@ -67,24 +69,29 @@ function Task({ track }: { track: Track }) {
 }
 
 // Private notes stay in this component. The GitHub link and clipboard never receive them.
-function PlannerReport({ answers }: { answers: string | null }) {
+function PrivateReport({ track, answers }: { track: Track; answers: string | null }) {
+  const planner = track === "planner";
+  const language = track === "hi" ? "Hindi" : "Telugu";
+  const declaration = planner
+    ? "I have managed wedding seating and did not work on ShaadiOS."
+    : `I read ${language} fluently and did not write these translations.`;
   const [role, setRole] = useState("");
   const [device, setDevice] = useState("");
   const [rating, setRating] = useState("");
   const [note, setNote] = useState("");
   const [independent, setIndependent] = useState(false);
   const [consent, setConsent] = useState(false);
-  const ready = Boolean(answers && role && device && rating && independent && consent);
+  const ready = Boolean(answers && (!planner || role) && device && rating && independent && consent);
 
   function download() {
     if (!ready) return;
     const report = [
       "ShaadiOS · Private solo review",
       "Date saved (UTC) · " + new Date().toISOString().slice(0, 10),
-      "Self-reported role · " + role,
-      "I have managed wedding seating and did not work on ShaadiOS.",
+      planner ? "Self-reported role · " + role : "Language reviewed · " + language,
+      declaration,
       "Device · " + device,
-      "Ease of use · " + rating,
+      (planner ? "Ease of use · " : "Ease of reading · ") + rating,
       "I agree to private use by the ShaadiOS team. Please ask separately before publishing.",
       "", answers,
       ...(note.trim() ? ["", "What I would change", note.trim()] : []),
@@ -92,7 +99,7 @@ function PlannerReport({ answers }: { answers: string | null }) {
     const url = URL.createObjectURL(new Blob([report], { type: "text/plain;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "ShaadiOS-planner-review.txt";
+    link.download = `ShaadiOS-${track}-review.txt`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -100,9 +107,9 @@ function PlannerReport({ answers }: { answers: string | null }) {
   }
 
   return <details className="review-report">
-    <summary>Private review for wedding professionals</summary>
+    <summary>{planner ? "Private review for wedding professionals" : `Private ${language} language review`}</summary>
     <p>Save a file with your three answers, optional time and the details below. Share it privately with the person who invited you. Nothing is sent automatically.</p>
-    <label className="review-question">
+    {planner && <label className="review-question">
       <span>Your role</span>
       <select value={role} onChange={e => setRole(e.target.value)}>
         <option value="">Choose a role</option>
@@ -111,7 +118,7 @@ function PlannerReport({ answers }: { answers: string | null }) {
         <option>Venue manager</option>
         <option>Other wedding professional</option>
       </select>
-    </label>
+    </label>}
     <label className="review-question">
       <span>Device used</span>
       <select value={device} onChange={e => setDevice(e.target.value)}>
@@ -122,7 +129,7 @@ function PlannerReport({ answers }: { answers: string | null }) {
       </select>
     </label>
     <label className="review-question">
-      <span>How easy was the task?</span>
+      <span>{planner ? "How easy was the task?" : "How easy were the instructions to read?"}</span>
       <select value={rating} onChange={e => setRating(e.target.value)}>
         <option value="">Choose a rating</option>
         <option>1 · Very hard</option>
@@ -133,14 +140,14 @@ function PlannerReport({ answers }: { answers: string | null }) {
       </select>
     </label>
     <label className="review-preview">
-      <span>What would you change first? (optional)</span>
+      <span>{planner ? "What would you change first? (optional)" : "Which phrase would you change? Suggest a replacement in your language. (optional)"}</span>
       <textarea rows={3} maxLength={500} value={note} onChange={e => setNote(e.target.value)}
         autoComplete="off" spellCheck={false} aria-describedby="notes-hint" />
     </label>
     <p id="notes-hint">Leave out names, contact details and real wedding information. Up to 500 characters.</p>
     <label className="review-check">
       <input type="checkbox" checked={independent} onChange={e => setIndependent(e.target.checked)}/>
-      I have managed wedding seating and did not work on ShaadiOS.
+      {declaration}
     </label>
     <label className="review-check">
       <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>
@@ -238,7 +245,7 @@ function Session({ track }: { track: Track }) {
             <textarea readOnly rows={9} value={draft} onFocus={e => e.target.select()}/>
           </label>
         )}
-        {track === "planner" && <PlannerReport answers={ready ? draft : null}/>}
+        <PrivateReport track={track} answers={ready ? draft : null}/>
         <p className="review-privacy" id="sharing-note"><LockKeyhole size={16} aria-hidden/>
           <span>Copy or share just the three answers and optional time. Opening the draft sends them to GitHub. Publishing the issue makes them and your GitHub profile public.</span>
         </p>

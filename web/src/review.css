@@ -62,7 +62,7 @@
 .review-task .eyebrow { color: #f4d392; }
 .review-task > p:not(.eyebrow) { font-size: .93rem; line-height: 1.65; color: #e3ede6; }
 .review-example { border-left: 2px solid #dfbd7b; margin: 23px 0; padding-left: 18px; line-height: 1.62; font-size: .91rem; }
-.review-example strong { color: #f8dca5; }
+.review-example strong { display: block; color: #f8dca5; }
 .review-example p { margin-top: 9px; }
 .review-example:lang(te), .review-example:lang(hi) { font-size: 1.03rem; }
 .review-task .btn { background: #fff7e6; color: var(--forest); }

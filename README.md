@@ -8,6 +8,7 @@
   &nbsp; · &nbsp; <a href="#shaadios-on-aws">AWS&nbsp;deployment</a>
   &nbsp; · &nbsp; <a href="docs/project-overview.md">Feature&nbsp;guide</a>
   &nbsp; · &nbsp; <a href="#run-it-locally">Local&nbsp;setup</a>
+  &nbsp; · &nbsp; <a href="#elite-forces">Team</a>
 </p>
 
 <p align="center">
@@ -168,7 +169,7 @@ Each time is a single [Chromium worker measurement](docs/evidence/planner-releas
 
 ## Tests
 
-The 20 December update passed **129 backend tests** and **102 frontend tests**. These include the [Cognito expiry regression](tests/test_access.py) and the [private review export](web/src/Review.test.tsx). The [AWS checks](docs/evidence/aws-deployment.md) ran separately.
+The 20 December audit fixes passed **130 backend tests** and **113 frontend tests**. These cover [locked parties](tests/test_guest_editing.py), [guest edits and group splits](web/src/GuestEditor.test.tsx), [Cognito expiry](tests/test_access.py) and [private review files](web/src/Review.test.tsx). See the [issue-by-issue results](docs/evidence/issue-1.md) and [separate AWS checks](docs/evidence/aws-deployment.md).
 
 **[275 passing test executions](docs/evidence/planner-release.md)** on the [earlier planner release](https://github.com/JakkulaVeerababu/ShaadiOS/commit/a56418f1c3915dc43f73a590174b914c69ee39da).
 
@@ -227,7 +228,14 @@ npm.cmd run dev
 
 ### Local AWS path (SAM CLI + DynamoDB Local)
 
-To reproduce the documented local integration, install Docker and AWS SAM CLI. Stop the local launcher, then run `./scripts/local-aws.ps1` from the repository root. In a second terminal, run `npm.cmd run dev --prefix web`. The script uses local credentials and an in-memory database. Stopping the database container clears its contents.
+Install the dependencies above, start Docker and install the AWS SAM CLI. Stop the regular local launcher first. From the repository root, use two terminals.
+
+| Platform | Terminal 1 · API and database | Terminal 2 · Planner |
+|---|---|---|
+| Windows PowerShell | [`./scripts/local-aws.ps1`](scripts/local-aws.ps1) | `npm.cmd run dev --prefix web` |
+| macOS or Linux | [`bash scripts/local-aws.sh`](scripts/local-aws.sh) | `npm run dev --prefix web` |
+
+Wait for the API on port 3000, then open [the local planner](http://localhost:5173/#plan). The Bash launcher uses `python3` and a local Docker Unix socket. Both launchers use dummy credentials and an in-memory database. Stopping the database container clears its contents.
 
 ## Field testing and privacy
 
@@ -238,7 +246,12 @@ To reproduce the documented local integration, install Docker and AWS SAM CLI. S
 
 ---
 
-**ELITE FORCES** · Veerababu Jakkula (lead) and Rahul Pamula
+## ELITE FORCES
+
+| Team member | Role | Work on ShaadiOS |
+|---|---|---|
+| [Veerababu Jakkula](https://github.com/JakkulaVeerababu) | **Team lead · Full-stack development** | Built the planner and seating solver, designed the interface and deployed the AWS infrastructure. |
+| [Rahul Pamula](https://github.com/Rahul-pamula) | **Code review · Quality assurance** | Reported seating and interface edge cases and compiled the [pre-submission audit](https://github.com/JakkulaVeerababu/ShaadiOS/issues/1). |
 
 Built for [Winter Hacks 2026](https://www.wemakedevs.org/aws/winter) · Shaadi Seating Solver
 

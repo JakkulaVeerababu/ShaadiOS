@@ -51,8 +51,12 @@ export function applyEdit(input:EventView, cmd:Command) {
     ensure(cmd.label.trim() && cmd.label.length<=120, "Enter a guest name.");
     const id="G"+crypto.randomUUID().replaceAll("-","").slice(0,16);
     const groupId=cmd.groupId || "party-"+id;
-    if (cmd.groupId) ensure(byGroup.has(cmd.groupId),"Party no longer exists.");
-    else {
+    if (cmd.groupId) {
+      const members = byGroup.get(cmd.groupId);
+      ensure(members,"Party no longer exists.");
+      ensure(!members.some(g => g.locked), "This party has a promised table. Agree on a change and " +
+        "unlock it, or add the walk-in as a separate party.");
+    } else {
       ensure(cmd.newGroupName?.trim(),"Enter a party name.");
       ev.groupNames={...ev.groupNames,[groupId]:cmd.newGroupName!.trim()};
     }

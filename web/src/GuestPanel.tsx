@@ -218,7 +218,10 @@ export function SplitDialog({ groupId, parts, labels, onCancel, onConfirm, names
         <p className="muted">Only split a group after its members have agreed to sit at different tables. Nothing moves until you approve a plan.</p>
         <ol className="pairs">
           {parts.map((p, i) => (
-            <li key={i}><span className="pair-n">{p.length===2?"Pair":"Group"} {i + 1}</span>{p.map((id) => labels[id] ?? id).join(" & ")}</li>
+            <li key={i}>
+              <span className="pair-n">{p.length === 1 ? "One guest" : `${p.length === 2 ? "Pair" : "Group"} ${i + 1}`}</span>
+              {p.map((id) => labels[id] ?? id).join(" & ")}
+            </li>
           ))}
         </ol>
         <label className="consent">

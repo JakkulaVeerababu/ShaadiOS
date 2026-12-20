@@ -18,6 +18,8 @@ For a quick first pass, open **Review the demo** (`#review`) in the browser demo
 
 Ask one fluent Hindi reader and one fluent Telugu reader who did not write the translations to review independently. Use the [planner session](usability-session.md) for a fictional wedding. Ask readers to explain the instructions in their own words before showing the English version.
 
+For a private correction, open the [review page](https://jakkulaveerababu.github.io/ShaadiOS/#review) and choose the language. Read the one-guest and two-guest routes and the three warnings. Answer the questions, stop the timer if used, and expand the private language review. Choose a device and rating, suggest a replacement in the original script and confirm both statements if they apply. **Download private review** saves `ShaadiOS-hi-review.txt` or `ShaadiOS-te-review.txt` locally. Return the file privately to the inviter. Suggested wording, device, rating and consent stay out of the GitHub draft.
+
 - [ ] Identify the entrance, origin and destination. Read the table IDs and guest names aloud.
 - [ ] Distinguish one guest from several and a step number from the revision number.
 - [ ] Explain whether a proposal can be acted on before approval.

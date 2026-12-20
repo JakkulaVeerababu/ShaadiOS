@@ -7,6 +7,32 @@ const snap = async (page: Page, name: string) => {
 };
 const URL = "/?event=e2e-live";
 
+test("reloading a reset chart clears the old selection and blocks stale edits", async ({ page, request }) => {
+  const endpoint = "http://127.0.0.1:3100/events/e2e-import";
+  const original = await (await request.get(endpoint)).json();
+  let revision = 8;
+  await page.route(endpoint, route => route.fulfill({ json: { ...original, revision } }));
+  await page.goto("/?event=e2e-import#plan");
+  await page.getByRole("button", {name: /^T01, Warm/}).first().click();
+  const places = page.getByLabel("Usable places");
+  const wheel = page.getByLabel("Wheelchair places", {exact:true});
+  await wheel.fill("3");
+  await places.fill("2");
+  await expect(wheel).toHaveValue("2");
+  await wheel.fill("4");
+  await expect(wheel).toHaveValue("2");
+  const save = page.getByRole("button", {name:/Record venue change/});
+  await expect(save).toBeEnabled();
+  revision = 1;
+  const banner = page.locator(".banner.live");
+  await expect(banner).toContainText("reset to revision 1", { timeout: 12000 });
+  await expect(save).toBeDisabled();
+  await banner.getByRole("button", {name:"Show revision 1"}).click();
+  await expect(places).toHaveCount(0);
+  await expect(banner).toHaveCount(0);
+  await expect(page.locator(".stat.rev .stat-num")).toHaveText("1");
+});
+
 test("live awareness, solver evidence, activity history and usher languages", async ({ browser }) => {
   const a = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
   const b = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();

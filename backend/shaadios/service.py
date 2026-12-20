@@ -271,8 +271,13 @@ def _guest_command(state: EventState, cmd) -> None:
     if isinstance(cmd, AddGuest):
         if bool(cmd.groupId) == bool(cmd.newGroupName):
             raise ApiError(422, "invalidFields", "Choose an existing party or name a new one.")
-        if cmd.groupId and cmd.groupId not in {g.groupId for g in state.guests}:
-            raise ApiError(404, "groupNotFound", f"No group {cmd.groupId}.")
+        if cmd.groupId is not None:
+            members = [g for g in state.guests if g.groupId == cmd.groupId]
+            if not members:
+                raise ApiError(404, "groupNotFound", f"No group {cmd.groupId}.")
+            if any(g.locked for g in members):
+                raise ApiError(422, "groupLocked", "This party has a promised table. Agree on a change and "
+                               "unlock it, or add the walk-in as a separate party.")
         n = len(state.guests) + 1
         while f"G{n:03d}" in guests:
             n += 1

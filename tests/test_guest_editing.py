@@ -68,6 +68,22 @@ def test_walk_in_as_new_party(seeded):
     assert status == 422
 
 
+def test_walk_in_cannot_join_even_a_partly_locked_party(store, event_file):
+    cousins = [g for g in event_file["guests"] if g["groupId"] == "COUSINS"]
+    cousins[-1]["locked"] = True
+    service.seed(event_file)
+    before = service.get_event(EV)
+    walk_in = {"type": "addGuest", "label": "Arjun", "groupId": "COUSINS"}
+    status, err = patch(1, walk_in)
+    assert status == 422 and err["error"]["code"] == "groupLocked"
+    assert "unlock" in err["error"]["message"] and "separate party" in err["error"]["message"]
+    assert service.get_event(EV) == before
+
+    assert patch(1, {"type": "unlockGroup", "groupId": "COUSINS"})[0] == 200
+    status, ev = patch(2, walk_in)
+    assert status == 200 and ev["counts"]["waiting"] == 1 and ev["revision"] == 3
+
+
 def test_separation_rules_add_remove_and_reject_contradictions(seeded):
     status, ev = patch(1, {"type": "addSeparation", "guestIds": ["G003", "G013"]})
     assert status == 200 and ["G003", "G013"] in ev["separatePairs"]

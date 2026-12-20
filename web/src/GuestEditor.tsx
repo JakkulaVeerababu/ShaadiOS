@@ -1,8 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { groupName } from "./logic";
 import type { Command, Guest } from "./types";
 
 type GuestEdits = Partial<Pick<Guest, "label" | "needsWarmth" | "needsWheelchair" | "prefersWarmth">>;
+
+// A reverted edit or a matching remote save must not mask the next revision.
+function pendingEdits(guest: Guest, draft: GuestEdits) {
+  const pending = { ...draft };
+  for (const field of Object.keys(draft) as (keyof GuestEdits)[]) {
+    if (pending[field] === guest[field]) delete pending[field];
+  }
+  return pending;
+}
 
 /** Edit one guest's name, practical needs and sit-apart rules. Reasons are never recorded. */
 export function MemberEditor({ guest, guests, pairs, names, busy, onCommand, onClose }: {
@@ -16,6 +25,10 @@ export function MemberEditor({ guest, guests, pairs, names, busy, onCommand, onC
 }) {
   // If another organiser saves a revision, only locally edited fields override it.
   const [draft, setDraft] = useState<GuestEdits>({});
+  const edit = (fields: GuestEdits) => setDraft(pendingEdits(guest, { ...draft, ...fields }));
+  useEffect(() => {
+    setDraft(current => pendingEdits(guest, current));
+  }, [guest]);
   const { label, needsWarmth: warm, needsWheelchair: wheel, prefersWarmth: pref } = { ...guest, ...draft };
   const [apart, setApart] = useState("");
   const byId = new Map(guests.map((g) => [g.id, g]));
@@ -32,14 +45,14 @@ export function MemberEditor({ guest, guests, pairs, names, busy, onCommand, onC
     <div className="member-editor" role="group" aria-label={`Edit ${guest.label}`}>
       <label className="field">Guest name
         <input className="guest-label" value={label} required maxLength={120} disabled={busy}
-          aria-invalid={!label.trim()} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+          aria-invalid={!label.trim()} onChange={(e) => edit({ label: e.target.value })} />
         {!label.trim() && <span className="danger-text">Enter the name to show on the chart.</span>}
       </label>
       <fieldset disabled={busy}>
         <legend>Seating needs <small>only what the family volunteered</small></legend>
-        <label className="check"><input type="checkbox" checked={warm} onChange={(e) => setDraft({ ...draft, needsWarmth: e.target.checked })} /> Requires warmth</label>
-        <label className="check"><input type="checkbox" checked={wheel} onChange={(e) => setDraft({ ...draft, needsWheelchair: e.target.checked })} /> Requires a wheelchair place</label>
-        <label className={`check ${warm ? "off" : ""}`}><input type="checkbox" checked={pref && !warm} disabled={warm} onChange={(e) => setDraft({ ...draft, prefersWarmth: e.target.checked })} /> Prefers warmth (optional)</label>
+        <label className="check"><input type="checkbox" checked={warm} onChange={(e) => edit({ needsWarmth: e.target.checked })} /> Requires warmth</label>
+        <label className="check"><input type="checkbox" checked={wheel} onChange={(e) => edit({ needsWheelchair: e.target.checked })} /> Requires a wheelchair place</label>
+        <label className={`check ${warm ? "off" : ""}`}><input type="checkbox" checked={pref && !warm} disabled={warm} onChange={(e) => edit({ prefersWarmth: e.target.checked })} /> Prefers warmth (optional)</label>
       </fieldset>
       <div className="row-actions">
         <button type="button" className="btn btn-primary btn-sm" disabled={busy || !label.trim() || (!renamed && !changed)}
@@ -47,7 +60,9 @@ export function MemberEditor({ guest, guests, pairs, names, busy, onCommand, onC
             const saved = await onCommand({
               type: "updateGuest", guestId: guest.id,
               ...(renamed ? { label: label.trim() } : {}),
-              ...(changed ? { needsWarmth: warm, needsWheelchair: wheel, prefersWarmth: !warm && pref } : {}),
+              ...(warm !== guest.needsWarmth ? { needsWarmth: warm } : {}),
+              ...(wheel !== guest.needsWheelchair ? { needsWheelchair: wheel } : {}),
+              ...(!warm && pref !== guest.prefersWarmth ? { prefersWarmth: pref } : {}),
             });
             if (saved) setDraft({});
           }}>

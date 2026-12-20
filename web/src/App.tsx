@@ -237,7 +237,8 @@ export default function App({role="organizer"}:{role?:Role}) {
   }, [refresh]);
 
   // Keep the old revision read-only until its replacement has fully loaded.
-  const blocked = !!busy || offline || stale !== null;
+  const resetDetected = !!(remote && ev && remote.revision < ev.revision);
+  const blocked = !!busy || offline || stale !== null || resetDetected;
   const readOnly = blocked || !canEdit;
   const reloadChart = async () => {
     if (busy) return;
@@ -255,24 +256,36 @@ export default function App({role="organizer"}:{role?:Role}) {
   const busyRef = useRef(busy);
   busyRef.current = busy;
   useEffect(() => {
+    if (usherOnly) return; // Restricted accounts only poll their own handoff below.
+    let active = true;
+    let loading = false;
     const tick = async () => {
-      if (document.hidden || busyRef.current || revRef.current === null) return;
+      if (loading || document.hidden || busyRef.current || revRef.current === null) return;
+      const sampled = revRef.current;
+      loading = true;
       try {
-        if (usherOnly) return; // The restricted view only polls its own handoff below.
-        const sampled=revRef.current;
         const latest = await api.getEvent();
-        if (!busyRef.current && sampled===revRef.current && latest.revision!==sampled) setRemote(latest);
-      } catch { if (!busyRef.current) setOffline(true); }
+        if (active && !busyRef.current && sampled === revRef.current) {
+          // A reset can move the revision backwards or undo a pending notification.
+          setRemote(latest.revision === sampled ? null : latest);
+        }
+      } catch {
+        if (active && !busyRef.current && sampled === revRef.current) setOffline(true);
+      } finally {
+        loading = false;
+      }
     };
     const t = setInterval(tick, 4000);
-    return () => clearInterval(t);
-  }, []);
+    return () => { active = false; clearInterval(t); };
+  }, [usherOnly]);
   useEffect(() => {
     if (remote && ev && ev.revision === remote.revision) setRemote(null);
   }, [ev, remote]);
   useEffect(() => {
-    if (remote) setAnnounce(`Another organiser saved revision ${remote.revision}.`);
-  }, [remote?.revision]);
+    if (remote) setAnnounce(resetDetected
+      ? `The seating chart was reset to revision ${remote.revision}.`
+      : `Another organiser saved revision ${remote.revision}.`);
+  }, [remote?.revision, resetDetected]);
 
   useEffect(() => {
     const onHash = () => {
@@ -726,12 +739,28 @@ export default function App({role="organizer"}:{role?:Role}) {
         <div className="banner live" role="status">
           <span className="live-dot" aria-hidden="true" />
           <span>
-            <strong>{view === "usher" ? T.changed(remote.revision) : `Another organiser just saved revision ${remote.revision}.`}</strong>{" "}
+            <strong>{view === "usher" ? T.changed(remote.revision) : resetDetected
+              ? `The seating chart was reset to revision ${remote.revision}.`
+              : `Another organiser just saved revision ${remote.revision}.`}</strong>{" "}
             {view === "plan" && (remote.history ?? []).filter((h) => h.revision > ev.revision).map((h) => h.text).reverse().join(" ")}
             {view === "plan" && proposal?.proposalId ? ` Your proposal from revision ${proposal.baseRevision} can no longer be approved.` : ""}
           </span>
           <button type="button" className="btn btn-primary btn-sm"
-            disabled={!!busy} onClick={() => { setEv(remote); setProposal(null); setRemote(null); say(null); }}>
+            disabled={!!busy} onClick={() => {
+              if (resetDetected) {
+                lastTotals.current = null;
+                setComparison(null);
+                setSelectedGroup(null);
+                setSelectedTable(null);
+                setPending(null);
+                setSplit(null);
+                closeTool();
+              }
+              setEv(remote);
+              setProposal(null);
+              setRemote(null);
+              say(null);
+            }}>
             {view === "usher" ? T.showRevision(remote.revision) : `Show revision ${remote.revision}`}
           </button>
         </div>
