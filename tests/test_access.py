@@ -56,6 +56,18 @@ def test_cloud_without_credentials_fails_closed(cloud, monkeypatch):
     cloud.get_item.assert_not_called()
 
 
+def test_gateway_expiry_formats_and_invalid_dates(cloud, monkeypatch):
+    role(cloud, "organizer")
+    monkeypatch.setattr(time, "time", lambda: 1666692718)
+    for exp in ("Tue Oct 25 10:11:59 UTC 2022", "1666692719", 1666692719):
+        assert request(path="/access", claims={**CLAIMS, "exp": exp})[0] == 200
+    cloud.reset_mock()
+    for exp in ("Tue Oct 25 10:11:58 UTC 2022", "Tue Oct 25 10:11:57 UTC 2022",
+                "Tue Oct 25 10:11:59 PST 2022", "garbage", None, 1666692719.5):
+        assert request(path="/access", claims={**CLAIMS, "exp": exp})[0] == 401
+    cloud.get_item.assert_not_called()
+
+
 def test_lambda_absent_mode_never_defaults_to_public(cloud, monkeypatch):
     monkeypatch.delenv("SHAADIOS_LOCAL")
     monkeypatch.setenv("AWS_LAMBDA_FUNCTION_NAME", "deployed")

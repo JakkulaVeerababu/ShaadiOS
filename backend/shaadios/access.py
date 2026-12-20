@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import time
+from datetime import datetime, timezone
 from functools import lru_cache
 
 from .service import ApiError
@@ -25,6 +26,18 @@ def local_demo() -> bool:
     return os.environ.get("SHAADIOS_LOCAL", "1") == "1" and (not in_lambda or sam)
 
 
+def _expiry(value: object) -> int:
+    """REST API Gateway can render Cognito's numeric exp as a UTC date."""
+    if type(value) is int:
+        return value
+    if isinstance(value, str):
+        if value.isascii() and value.isdecimal():
+            return int(value)
+        parsed = datetime.strptime(value, "%a %b %d %H:%M:%S UTC %Y")
+        return int(parsed.replace(tzinfo=timezone.utc).timestamp())
+    raise ValueError("Invalid expiry")
+
+
 def _subject(event: dict) -> str:
     issuer = os.environ.get("SHAADIOS_COGNITO_ISSUER")
     client = os.environ.get("SHAADIOS_COGNITO_CLIENT_ID")
@@ -32,7 +45,7 @@ def _subject(event: dict) -> str:
         claims = event["requestContext"]["authorizer"]["claims"]
         subject = claims["sub"]
         if (issuer and client and claims["iss"] == issuer and claims["aud"] == client
-                and claims["token_use"] == "id" and int(claims["exp"]) > time.time()
+                and claims["token_use"] == "id" and _expiry(claims["exp"]) > time.time()
                 and isinstance(subject, str) and 0 < len(subject) <= 128):
             return subject
     except (KeyError, TypeError, ValueError, OverflowError):
