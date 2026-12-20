@@ -66,7 +66,7 @@ Late RSVPs, one heater failing, two heaters failing, table closure, reduced capa
 | Optimisation | Google OR-Tools CP-SAT in Python and CP-SAT WebAssembly in the separate browser build |
 | Data and QR tools | Papa Parse, qrcode.react and jsQR |
 | Local AWS testing | AWS SAM CLI, Docker, Lambda handler, Boto3 and DynamoDB Local. Earlier integration runs are documented separately. |
-| Planned hosted environment | AWS SAM template for API Gateway, Lambda, DynamoDB and Cognito. Organiser, viewer and usher permissions are implemented for this path. Hosted operation remains unverified. |
+| Hosted workspace | AWS Amplify Hosting, Cognito with authenticator MFA, API Gateway, Lambda and DynamoDB. The [Mumbai deployment checks](evidence/aws-deployment.md) cover organiser and viewer sign-in and a separate cloud seating trial. |
 | Messaging | Manual drafts work. The optional Twilio integration requires configuration and live delivery testing. |
 | Testing | pytest, Vitest, Playwright and TypeScript build checks |
 
@@ -76,7 +76,7 @@ The optimiser uses mathematical constraints. The app requires no generative AI s
 
 The release tests recorded 128 Python tests, 100 frontend tests, 32 browser journeys using the local API and 15 browser-only journeys passing. The browser suites overlap. The reference wedding has only six movable seated guests. Separate generated examples test larger search spaces. In an earlier 1,000-place Python benchmark with 984 movable guests, the solver found a valid plan without proving the minimum. Performance depends on the case and device.
 
-Live cloud deployment, hosted sign-in and event permissions, automatic message delivery, a real planner usability session, independent Hindi and Telugu reviews and physical printer checks remain unverified. The venue team supplies accessibility and heating information. The map cannot certify physical aisle clearance.
+The hosted usher sign-in, a real planner usability session, independent Hindi and Telugu reviews and physical printer checks remain unverified. Live WhatsApp and SMS delivery is disabled. The venue team supplies accessibility and heating information. The map cannot certify physical aisle clearance.
 
 ## Demonstration guide
 

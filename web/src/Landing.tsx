@@ -21,7 +21,7 @@ function Film({close}:{close:()=>void}) {
   return <dialog className="welcome-film" aria-label="ShaadiOS demo film" ref={ref} onCancel={close}
     onClick={e=>{if(e.target===e.currentTarget)close()}}>
     <div><h2>The winter reception</h2><button aria-label="Close film" onClick={close}><X/></button></div>
-    <video src={import.meta.env.BASE_URL+"ShaadiOS-demo.mp4"} controls playsInline autoPlay muted aria-label="Captioned ShaadiOS demo using local AWS tools"/>
+    <video src={import.meta.env.BASE_URL+"ShaadiOS-demo.mp4"} controls playsInline autoPlay aria-label="Narrated ShaadiOS demo with English captions and AWS deployment checks"/>
   </dialog>;
 }
 
@@ -60,7 +60,7 @@ export function Landing({ onOpen }: { onOpen: (to: Destination) => void }) {
             </div>
             <div className="portrait">
               <Palace/>
-              <button className="watch-film" onClick={()=>setFilm(true)}><i><Play size={13} fill="currentColor"/></i> Watch the demo <span>2:32</span></button>
+              <button className="watch-film" onClick={()=>setFilm(true)}><i><Play size={13} fill="currentColor"/></i> Watch the demo <span>2:54</span></button>
             </div>
           </section>
           <a href="#story" className="welcome-scroll" onClick={e=>{e.preventDefault();document.getElementById("story")?.scrollIntoView()}}><ArrowDown size={15}/>Explore the seating plan</a>

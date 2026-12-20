@@ -1,0 +1,199 @@
+1
+00:00:00,550 --> 00:00:02,350
+Dinner starts in five minutes.
+
+2
+00:00:02,350 --> 00:00:04,740
+A family of eight just confirmed.
+
+3
+00:00:04,950 --> 00:00:07,796
+You've got eight empty seats. Easy, right?
+
+4
+00:00:08,550 --> 00:00:11,076
+Four here. Two here. Two over there.
+
+5
+00:00:12,350 --> 00:00:16,732
+They want to sit together, and one guest
+needs warmth and wheelchair access.
+
+6
+00:00:18,000 --> 00:00:21,657
+Meet ShaadiOS, a seating planner for winter weddings.
+
+7
+00:00:22,400 --> 00:00:24,030
+We import two spreadsheets.
+
+8
+00:00:24,030 --> 00:00:26,505
+Forty tables. Four hundred guests.
+
+9
+00:00:27,500 --> 00:00:30,190
+The Sharmas confirm. Only one table works.
+
+10
+00:00:30,190 --> 00:00:33,461
+And we promised Grandma her seat by the heater.
+
+11
+00:00:34,100 --> 00:00:36,135
+So who actually needs to move?
+
+12
+00:00:37,050 --> 00:00:39,480
+First, two friends move to table three.
+
+13
+00:00:39,480 --> 00:00:42,755
+That makes room for four cousins at table two.
+
+14
+00:00:43,900 --> 00:00:46,533
+Now all eight Sharmas can sit with Grandma.
+
+15
+00:00:47,200 --> 00:00:49,880
+The solver proves six moves is the minimum.
+
+16
+00:00:49,880 --> 00:00:53,033
+A separate checker verifies all seven rules.
+
+17
+00:00:54,000 --> 00:00:57,678
+But a second organiser just promised the friends they could stay.
+
+18
+00:00:58,500 --> 00:01:01,943
+Watch what happens when I try to approve the old plan.
+
+19
+00:01:03,150 --> 00:01:05,825
+The save is blocked. Their promise stands.
+
+20
+00:01:06,750 --> 00:01:12,113
+Here's why. AWS SAM runs our Python
+Lambda function locally in Docker.
+
+21
+00:01:12,550 --> 00:01:15,960
+DynamoDB Local checks the revision on every save.
+
+22
+00:01:15,960 --> 00:01:19,370
+Revision two can't overwrite revision three.
+
+23
+00:01:19,400 --> 00:01:21,640
+Now twelve people need eight places.
+
+24
+00:01:21,640 --> 00:01:23,483
+There is no valid plan.
+
+25
+00:01:24,600 --> 00:01:26,880
+ShaadiOS tests a change on a copy.
+
+26
+00:01:26,880 --> 00:01:29,238
+Could the cousins sit in pairs?
+
+27
+00:01:30,300 --> 00:01:31,870
+Only with their permission.
+
+28
+00:01:31,870 --> 00:01:34,661
+Once they agree, we run the solver again.
+
+29
+00:01:36,000 --> 00:01:37,310
+Just four guests move.
+
+30
+00:01:37,310 --> 00:01:40,382
+Three hundred and eighty-eight keep their tables.
+
+31
+00:01:41,000 --> 00:01:44,315
+I approve. Four hundred seated. Nobody waiting.
+
+32
+00:01:45,350 --> 00:01:48,815
+At the door, ushers see only the approved moves, in order.
+
+33
+00:01:50,000 --> 00:01:54,723
+They can switch between English, Hindi
+and Telugu, without losing their place.
+
+34
+00:01:55,900 --> 00:01:56,900
+One more test.
+
+35
+00:01:56,900 --> 00:02:00,687
+At another wedding, the heater at Grandma's table fails.
+
+36
+00:02:01,550 --> 00:02:04,130
+The app pauses directions and flags her seat.
+
+37
+00:02:04,130 --> 00:02:06,551
+Can we move her and her companion?
+
+38
+00:02:07,900 --> 00:02:10,880
+The new plan moves just those two to a warm table.
+
+39
+00:02:10,880 --> 00:02:12,709
+Everyone else stays put.
+
+40
+00:02:14,150 --> 00:02:17,913
+Let's open our private wedding on AWS Amplify.
+
+41
+00:02:18,250 --> 00:02:22,376
+Amazon Cognito checks your password and authenticator code.
+
+42
+00:02:22,700 --> 00:02:28,341
+API Gateway passes your identity to Lambda,
+which checks your role for this wedding.
+
+43
+00:02:29,050 --> 00:02:32,900
+In a separate cloud test, Lambda seated all four hundred guests.
+
+44
+00:02:32,900 --> 00:02:34,120
+Six moved.
+
+45
+00:02:34,150 --> 00:02:37,487
+DynamoDB rejected an outdated edit.
+
+46
+00:02:38,300 --> 00:02:40,300
+Try it yourself in your browser.
+
+47
+00:02:40,300 --> 00:02:44,303
+Lock a table, change a seat, or bring eight extra guests.
+
+48
+00:02:45,550 --> 00:02:48,567
+We're Elite Forces. This is ShaadiOS.
+
+49
+00:02:50,050 --> 00:02:51,915
+A place for every guest.

@@ -110,6 +110,22 @@
 .review-submit { background: var(--wine); color: white; }
 .review-submit:hover:not(:disabled) { background: #58192a; }
 .review-status { color: var(--muted); font-size: .8rem; margin-top: 10px; }
+.review-report {
+  margin-top: 21px;
+  padding: 0 clamp(12px, 2vw, 18px);
+  border: 1px solid var(--hair-2);
+  border-radius: 14px;
+  background: var(--ivory);
+  font-size: .9rem;
+}
+.review-report[open] { padding-bottom: 14px; }
+.review-report summary { cursor: pointer; padding-block: 14px; font-weight: 620; color: var(--wine); line-height: 1.45; }
+.review-report p { font-size: .82rem; color: var(--ink-2); line-height: 1.55; }
+.review-report .review-preview textarea { background: #fff; font-size: 1rem; }
+.review-check { display: flex; align-items: flex-start; gap: 10px; margin: 15px 0; line-height: 1.55; cursor: pointer; }
+.review-check input { accent-color: var(--forest); width: 19px; height: 19px; flex: none; margin: 2px 0 0; }
+.review-report .btn { width: 100%; font-size: .87rem; margin-bottom: 8px; }
+.review-report #notes-hint { margin-top: 6px; }
 @media (max-width: 810px) {
   .review-page { max-width: 630px; }
   .review-grid { grid-template-columns: minmax(0,1fr); gap: 15px; }

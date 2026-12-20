@@ -1,38 +1,89 @@
-# Recording script (target 2:40, hard limit under 3:00)
+# ShaadiOS · A place for every guest
 
-The core seating results were reproduced on 18 December 2026 through `sam local start-api` and in the
-Playwright journey test. If a take shows anything different, narrate what the screen shows.
+[Watch the 2:54 film](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4) · [English subtitles](ShaadiOS-English.srt) · [Try the wedding](https://jakkulaveerababu.github.io/ShaadiOS/#plan)
 
-## Before you press record
+The film uses two fictional receptions. Its main sequence shows the local SAM rehearsal. At 2:14 it switches to the deployed AWS site and a summary of the cloud checks.
 
-1. Start the AWS path: `./scripts/local-aws.ps1` (Docker Desktop running). Wait for
-   `Running on http://127.0.0.1:3000`.
-2. Start the client with `npm run dev` from `web`. Open [New wedding](http://localhost:5173/#import), load and check the sample sheets, keep RSVPs pending and create a wedding. This gives each take a fresh copy.
-3. Open the new wedding URL in both browser windows. Use tab A as the organiser and tab B as the second coordinator.
-4. Browser zoom 110–125 % so numbers read on a phone. Hide bookmarks and notifications.
-5. Make the SAM terminal small, with a large font, below the browser windows. Clear it just before recording.
-6. Check the footer identifies DynamoDB Local.
+| Time | What to look for |
+|---|---|
+| 0:00 | Eight chairs are free, but a family needs seats together near a heater and a wheelchair place. |
+| 0:18 | Import 40 tables and 400 guests. Confirm the Sharmas and check Dadi’s promised seat. |
+| 0:37 | Two friends and four cousins move. The solver proves six is the minimum. |
+| 0:54 | A coordinator locks the friends. The original approval becomes stale. |
+| 1:06 | AWS SAM and DynamoDB Local show why revision 2 cannot overwrite revision 3. |
+| 1:19 | Test a split on a copy. With family consent, four cousins can move while the friends stay. |
+| 1:45 | Follow the approved steps in English, Hindi and Telugu. |
+| 1:56 | A heater fails at another wedding. Directions pause until a new plan can be agreed. |
+| 2:14 | The live Amplify sign-in page opens Cognito. The diagram summarises role checks after login. |
+| 2:29 | The [separate Lambda and DynamoDB trial](evidence/aws-deployment.md) used a simulated API identity and the six-move case. The on-screen request summary comes from that trial. |
+| 2:38 | The QR code opens the public browser rehearsal. |
 
-## Shots
+## Narration
 
-| Time | Do this (Tab A unless stated) | Say |
-|---|---|---|
-| 0:00–0:15 | Type `Dadi` in the guest search. Click her. Show **Locked — promised this table**. Hover T01 on the map (4 free seats). | "Dinner's about to start. Eight places are free and a family of eight just confirmed. Only T01 is warm with a wheelchair place, and Dadi is already promised her seat there." |
-| 0:15–0:35 | Click **Sharma family · 8 people** under *RSVP waiting*. Point at Nani's **Requires warmth** and **Requires wheelchair place**. Click **Confirm all 8 as one party**. Waiting becomes 8. | "We confirm them as one party. Free places are spread over three tables, and we won't move anyone who's been promised a seat." |
-| 0:35–1:00 | Click **Find a plan**. Let the arcs draw. Point at the big **6** and the three numbered instructions. | "Two college friends move first. That frees room for the four cousins at T02, and the family sits with Dadi. Six people move, the fewest possible, and that's proven." |
-| 1:00–1:25 | **Tab B**: search `College friends`, select, **Lock at T02**. **Tab A**: click **Approve plan**. Show the stale revision banner, then pan to the SAM terminal line with `"status": 409`. | "Meanwhile a second coordinator has already seated the friends. Our local AWS service rejects the outdated plan with a conditional write, so their decision survives." |
-| 1:25–1:50 | Click **Load revision 3**, then **Find a plan**. Read out the explanation and the **Can Cousins sit in pairs?** card. | "Now there's no valid plan. ShaadiOS says why: T01 is the only table that fits both groups. Before suggesting anything, it tested a fix on a copy: could the cousins sit in pairs?" |
-| 1:50–2:20 | Click **They agreed — split into pairs…**. Tick **The family has agreed to this split.** Click **Save split**, then **Find a plan**, then **Approve plan**. | "Only with their permission: two cousins at each table. Four people move. The friends and Dadi stay put." |
-| 2:20–2:40 | Reload the page (stats unchanged: 400 seated, 0 waiting). Switch to **Usher**. Scroll the three instructions; click **Print sheet** if time allows. | "Saved: all 400 guests seated, and 388 of the original 392 kept their tables. The usher sees only the approved moves, never private notes." |
+Dinner starts in five minutes. A family of eight just confirmed.
 
-## Captions to burn in
+You've got eight empty seats. Easy, right?
 
-- 0:40 `CP-SAT: fewest moves first, then warmth wishes`
-- 1:10 `HTTP 409: revision 2 is stale; revision 3 is current`
-- 2:30 `Local AWS: SAM CLI + DynamoDB Local · fictional data`
+Four here. Two here. Two over there.
 
-## After recording
+They want to sit together, and one guest needs warmth and wheelchair access.
 
-- Upload as public or unlisted and check it plays while signed out.
-- Put the link in the README and the submission form.
-- Delete demo state: `python scripts/seed.py --delete winter-wedding-demo`.
+Meet ShaadiOS, a seating planner for winter weddings.
+
+We import two spreadsheets. Forty tables. Four hundred guests.
+
+The Sharmas confirm. Only one table works. And we promised Grandma her seat by the heater.
+
+So who actually needs to move?
+
+First, two friends move to table three. That makes room for four cousins at table two.
+
+Now all eight Sharmas can sit with Grandma.
+
+The solver proves six moves is the minimum. A separate checker verifies all seven rules.
+
+But a second organiser just promised the friends they could stay.
+
+Watch what happens when I try to approve the old plan.
+
+The save is blocked. Their promise stands.
+
+Here's why. AWS SAM runs our Python Lambda function locally in Docker.
+
+DynamoDB Local checks the revision on every save. Revision two can't overwrite revision three.
+
+Now twelve people need eight places. There is no valid plan.
+
+ShaadiOS tests a change on a copy. Could the cousins sit in pairs?
+
+Only with their permission. Once they agree, we run the solver again.
+
+Just four guests move. Three hundred and eighty-eight keep their tables.
+
+I approve. Four hundred seated. Nobody waiting.
+
+At the door, ushers see only the approved moves, in order.
+
+They can switch between English, Hindi and Telugu, without losing their place.
+
+One more test. At another wedding, the heater at Grandma's table fails.
+
+The app pauses directions and flags her seat. Can we move her and her companion?
+
+The new plan moves just those two to a warm table. Everyone else stays put.
+
+Let's open our private wedding on AWS Amplify.
+
+Amazon Cognito checks your password and authenticator code.
+
+API Gateway passes your identity to Lambda, which checks your role for this wedding.
+
+In a separate cloud test, Lambda seated all four hundred guests. Six moved.
+
+DynamoDB rejected an outdated edit.
+
+Try it yourself in your browser. Lock a table, change a seat, or bring eight extra guests.
+
+We're Elite Forces. This is ShaadiOS.
+
+A place for every guest.

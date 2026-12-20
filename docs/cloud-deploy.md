@@ -1,6 +1,6 @@
 # Protected ShaadiOS deployment on AWS
 
-The optional AWS stack adds a private, invitation-only workspace to the local demonstration. The stack has been linted and the application has been tested using simulated Gateway authorizer claims. Live AWS deployment, Cognito MFA enrolment, token validation by the hosted service and live message delivery still require a configured account. A public browser demo has separate storage and cannot grant access to this workspace.
+The team deployed an invitation-only workspace in Mumbai on 20 December 2026. See the [hosted sign-in checks and separate Lambda trial](evidence/aws-deployment.md). The public browser demo has separate storage and cannot grant access to the hosted workspace. Live message delivery is disabled.
 
 Use the fictional wedding for initial tests. Confirm account ownership, service availability, budget and credit coverage before deployment. Lambda, API Gateway, Cognito, DynamoDB, CloudWatch, ECR storage, static hosting and optional Secrets Manager or provider operations may incur charges.
 

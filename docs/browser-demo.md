@@ -1,6 +1,6 @@
 # Run the ShaadiOS demo
 
-[Try the planner](https://jakkulaveerababu.github.io/ShaadiOS/#plan) · [Watch the local AWS demo](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4) · [Volunteer for a review](https://jakkulaveerababu.github.io/ShaadiOS/#review)
+[Try the planner](https://jakkulaveerababu.github.io/ShaadiOS/#plan) · [Watch the narrated demo with AWS checks](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4) · [Volunteer for a review](https://jakkulaveerababu.github.io/ShaadiOS/#review)
 
 ## A two-tab rehearsal
 

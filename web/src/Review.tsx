@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Copy, LockKeyhole, Pause, Play, RotateCcw, Timer } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Copy, Download, LockKeyhole, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { USHER_TEXT } from "./usherText";
 import "./review.css";
 
@@ -64,6 +64,95 @@ function Task({ track }: { track: Track }) {
       )}
     </>
   );
+}
+
+// Private notes stay in this component. The GitHub link and clipboard never receive them.
+function PlannerReport({ answers }: { answers: string | null }) {
+  const [role, setRole] = useState("");
+  const [device, setDevice] = useState("");
+  const [rating, setRating] = useState("");
+  const [note, setNote] = useState("");
+  const [independent, setIndependent] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const ready = Boolean(answers && role && device && rating && independent && consent);
+
+  function download() {
+    if (!ready) return;
+    const report = [
+      "ShaadiOS · Private solo review",
+      "Date saved (UTC) · " + new Date().toISOString().slice(0, 10),
+      "Self-reported role · " + role,
+      "I have managed wedding seating and did not work on ShaadiOS.",
+      "Device · " + device,
+      "Ease of use · " + rating,
+      "I agree to private use by the ShaadiOS team. Please ask separately before publishing.",
+      "", answers,
+      ...(note.trim() ? ["", "What I would change", note.trim()] : []),
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([report], { type: "text/plain;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ShaadiOS-planner-review.txt";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  return <details className="review-report">
+    <summary>Private review for wedding professionals</summary>
+    <p>Save a file with your three answers, optional time and the details below. Share it privately with the person who invited you. Nothing is sent automatically.</p>
+    <label className="review-question">
+      <span>Your role</span>
+      <select value={role} onChange={e => setRole(e.target.value)}>
+        <option value="">Choose a role</option>
+        <option>Wedding planner</option>
+        <option>Banquet coordinator</option>
+        <option>Venue manager</option>
+        <option>Other wedding professional</option>
+      </select>
+    </label>
+    <label className="review-question">
+      <span>Device used</span>
+      <select value={device} onChange={e => setDevice(e.target.value)}>
+        <option value="">Choose a device</option>
+        <option>Phone</option>
+        <option>Tablet</option>
+        <option>Laptop or desktop</option>
+      </select>
+    </label>
+    <label className="review-question">
+      <span>How easy was the task?</span>
+      <select value={rating} onChange={e => setRating(e.target.value)}>
+        <option value="">Choose a rating</option>
+        <option>1 · Very hard</option>
+        <option>2 · Hard</option>
+        <option>3 · Neutral</option>
+        <option>4 · Easy</option>
+        <option>5 · Very easy</option>
+      </select>
+    </label>
+    <label className="review-preview">
+      <span>What would you change first? (optional)</span>
+      <textarea rows={3} maxLength={500} value={note} onChange={e => setNote(e.target.value)}
+        autoComplete="off" spellCheck={false} aria-describedby="notes-hint" />
+    </label>
+    <p id="notes-hint">Leave out names, contact details and real wedding information. Up to 500 characters.</p>
+    <label className="review-check">
+      <input type="checkbox" checked={independent} onChange={e => setIndependent(e.target.checked)}/>
+      I have managed wedding seating and did not work on ShaadiOS.
+    </label>
+    <label className="review-check">
+      <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>
+      If I share this file, the ShaadiOS team may use it privately. Ask separately before publishing.
+    </label>
+    <button className="btn review-submit" type="button" disabled={!ready} onClick={download}>
+      <Download size={16} aria-hidden/> Download private review
+    </button>
+    <p role="status">{!answers ? "Answer the three questions and stop the timer first."
+      : ready ? "The file stays on your device until you share it."
+      : "Choose a role, device and rating, then confirm both statements if they apply."}</p>
+  </details>;
 }
 
 function Session({ track }: { track: Track }) {
@@ -149,8 +238,9 @@ function Session({ track }: { track: Track }) {
             <textarea readOnly rows={9} value={draft} onFocus={e => e.target.select()}/>
           </label>
         )}
+        {track === "planner" && <PlannerReport answers={ready ? draft : null}/>}
         <p className="review-privacy" id="sharing-note"><LockKeyhole size={16} aria-hidden/>
-          <span>Opening the draft sends your answers and optional time to GitHub. If you publish the issue, your GitHub profile and feedback will be public. You can copy the text privately instead.</span>
+          <span>Copy or share just the three answers and optional time. Opening the draft sends them to GitHub. Publishing the issue makes them and your GitHub profile public.</span>
         </p>
         <div className="review-actions">
           <button className="btn btn-secondary" type="button" disabled={!ready} onClick={copy}>

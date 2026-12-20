@@ -1,5 +1,7 @@
 # Release verification, 18 December 2026
 
+> Historical results for the 18 December release. See the [20 December AWS checks](aws-deployment.md) and [updated demo](../demo-script.md) for the current deployment.
+
 [Application source](https://github.com/JakkulaVeerababu/ShaadiOS/commit/0986bf6dbcf408dad4cca74e314f08a25fb23481) · [GitHub Pages deployment](https://github.com/JakkulaVeerababu/ShaadiOS/actions/runs/50297409822) · [Rehearsal instructions](../browser-demo.md)
 
 ## Checks performed
@@ -14,7 +16,7 @@
 | Local AWS | The rebuilt Docker image passed the [SAM and DynamoDB Local sequence](sam-local-2026-12-18.md). Verified HTTP 409 for a stale proposal and HTTP 422 for a split without consent. The approved retry retained revision 5. The temporary event was removed. The original event remained at revision 1. |
 | Recording | 1440 × 900 H.264, 25 frames per second, 151.92 seconds, English captions, no narration. The entire file decoded successfully. A download from GitHub Pages matched the source SHA-256. |
 
-The [public MP4](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4) has SHA-256 `fc0ada9c96d6ada30f77bc87131255572ca7bc369ef02c1aed6afb9d08f5ee8d`. The final AWS results panel summarises a separate local HTTP run against the same fictional dataset. No real wedding records are included.
+The original 18 December MP4, since replaced by the [narrated AWS film](../demo-script.md), had SHA-256 `fc0ada9c96d6ada30f77bc87131255572ca7bc369ef02c1aed6afb9d08f5ee8d`. The final AWS results panel summarises a separate local HTTP run against the same fictional dataset. No real wedding records are included.
 
 ## What these checks establish
 

@@ -4,7 +4,8 @@
 
 <p align="center">
   <strong><a href="https://jakkulaveerababu.github.io/ShaadiOS/#plan">Open&nbsp;the&nbsp;wedding</a></strong>
-  &nbsp; · &nbsp; <a href="https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4">Watch&nbsp;the&nbsp;demo&nbsp;(2:32)</a>
+  &nbsp; · &nbsp; <a href="https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4">Watch&nbsp;the&nbsp;demo&nbsp;(2:54)</a>
+  &nbsp; · &nbsp; <a href="#shaadios-on-aws">AWS&nbsp;deployment</a>
   &nbsp; · &nbsp; <a href="docs/project-overview.md">Feature&nbsp;guide</a>
   &nbsp; · &nbsp; <a href="#run-it-locally">Local&nbsp;setup</a>
 </p>
@@ -18,6 +19,8 @@
 </p>
 
 **ShaadiOS repairs wedding seating plans when guests arrive late or a heater fails.** It minimises table changes, explains each move and gives ushers directions once the organiser approves.
+
+**Try the public demo without signing in.** Invited organisers can [open the private AWS workspace](https://demo.d2nd8pqydnvdke.amplifyapp.com/). The [film chapters](docs/demo-script.md) cover a blocked approval at 1:03 and the AWS deployment at 2:14.
 
 ## Eight seats are free. Why move anyone?
 
@@ -97,7 +100,32 @@ Press **Ctrl+K** or **⌘K** to find a guest, table or tool. In **Hall view**, u
 
 [Solver model](docs/technical-notes.md#solver-model) · [API and storage](docs/technical-notes.md#api) · [Reference cases checked by exhaustive search](tests/test_reference_dataset.py)
 
-### Where it runs
+## ShaadiOS on AWS
+
+**Mumbai · 20 December 2026** &nbsp; [Deployment evidence](docs/evidence/aws-deployment.md) · [Cloud template](infra/cloud-template.yaml) · [Deployment guide](docs/cloud-deploy.md)
+
+Two coordinators can open the same wedding. If one makes a promise while the other is solving, the older plan must never overwrite that decision. The hosted planner checks who can act, which wedding they can change and whether their copy is current.
+
+| What we tested | What happened |
+|---|---|
+| **Open the hosted planner** | An invited organiser opened the wedding. A separate viewer signed in through Cognito with an authenticator and saw a read-only workspace. Anonymous requests returned **401**. |
+| **Repair a fictional wedding** | In an isolated Lambda and DynamoDB trial with a simulated API identity, the solver seated **400 guests**. Six moved, 386 kept their tables and eight received their first seats. All seven rules passed. |
+| **Protect the approved plan** | The same trial rejected a viewer’s proposal with **403** and a stale edit with **409**. The approved plan produced three usher instructions. |
+
+```mermaid
+flowchart LR
+    UI["Amplify · React planner"] <-->|"Invitation + MFA"| ID["Amazon Cognito"]
+    UI -->|"ID token + request"| GW["API Gateway"]
+    GW -->|"Verified identity"| FN["Lambda · Python"]
+    FN -->|"Check role"| Roles[("DynamoDB · Memberships")]
+    FN -->|"Propose"| Solve["CP-SAT + rule checks"]
+    Solve -->|"Preview"| UI
+    FN -->|"Approve if revision matches"| DB[("DynamoDB · Weddings")]
+```
+
+The [narrated film](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4#t=134) shows the hosted sign-in screens and summarises the cloud trial. The earlier two-tab sequence uses SAM and DynamoDB Local. [English captions](docs/ShaadiOS-English.srt) are available separately.
+
+### Other ways to run ShaadiOS
 
 | Mode | Compute and storage | What has been verified |
 |---|---|---|
@@ -105,10 +133,8 @@ Press **Ctrl+K** or **⌘K** to find a guest, table or tool. In **Hall view**, u
 | [Local Python](#run-it-locally) | Vite, the Python API handler, OR-Tools and a local file | Full planner and usher journeys with an isolated test API. |
 | [AWS tools on a laptop](#local-aws-path-sam-cli--dynamodb-local) | AWS SAM CLI, Lambda container and DynamoDB Local | [Earlier end-to-end checks](docs/evidence/repair-2026-12-19.md#local-lambda-and-dynamodb-checks) covered conditional writes, stale approvals and route changes. |
 
-**Live AWS deployment is pending.** The [captioned film](https://jakkulaveerababu.github.io/ShaadiOS/ShaadiOS-demo.mp4) shows the earlier local AWS workflow. The screenshots and animations above show the current interface.
-
 <details>
-<summary><strong>Local AWS architecture and hosted deployment plan</strong></summary>
+<summary><strong>How the local AWS rehearsal checks an approval</strong></summary>
 
 ```mermaid
 flowchart TD
@@ -123,8 +149,6 @@ flowchart TD
     DB -->|Approved steps| U["Usher sheet and arrival desk"]
     DB -->|Stale revision| R["Reject save and reload"]
 ```
-
-The [optional cloud template and setup guide](docs/cloud-deploy.md) cover Cognito sign-in, API Gateway and event-level roles for organisers, viewers and ushers. Hosted access controls and automatic vendor delivery still require live verification.
 
 </details>
 
@@ -144,7 +168,9 @@ Each time is a single [Chromium worker measurement](docs/evidence/planner-releas
 
 ## Tests
 
-**[275 passing test executions](docs/evidence/planner-release.md)** on the [tested application revision](https://github.com/JakkulaVeerababu/ShaadiOS/commit/a56418f1c3915dc43f73a590174b914c69ee39da).
+The 20 December update passed **129 backend tests** and **102 frontend tests**. These include the [Cognito expiry regression](tests/test_access.py) and the [private review export](web/src/Review.test.tsx). The [AWS checks](docs/evidence/aws-deployment.md) ran separately.
+
+**[275 passing test executions](docs/evidence/planner-release.md)** on the [earlier planner release](https://github.com/JakkulaVeerababu/ShaadiOS/commit/a56418f1c3915dc43f73a590174b914c69ee39da).
 
 | pytest | Vitest | Local API | Standalone |
 |---:|---:|---:|---:|
@@ -206,7 +232,7 @@ To reproduce the documented local integration, install Docker and AWS SAM CLI. S
 ## Field testing and privacy
 
 - The venue team supplies warmth and accessibility information. The hall drawing cannot verify aisle clearance. Check walking routes with the venue team.
-- Use fictional data. The demos have no sign-in. QR codes identify invitations. Staff still need to confirm guest identity.
+- Use fictional data. The public rehearsal runs in your browser. The AWS workspace requires an invitation and an authenticator. QR codes identify invitations. Staff still need to confirm guest identity.
 - [Vendor updates](docs/messaging.md) prepare WhatsApp and SMS drafts for review. Automatic delivery is disabled in the demos.
 - A [wedding planner session](docs/usability-session.md), [independent Hindi and Telugu reviews](docs/language-review.md), physical camera trials and printer checks are pending. [Review the demo](https://jakkulaveerababu.github.io/ShaadiOS/#review) or [open the printable invitation](docs/review-invitation.png).
 
